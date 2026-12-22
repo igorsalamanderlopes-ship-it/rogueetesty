@@ -1,6 +1,6 @@
 # Fimbulvetr
 
-RPG roguelike por turnos com tema nórdico. Nove mundos gerados ao acaso, três classes, quatro armas, doze runas, três chefes e morte definitiva. HTML, CSS e JavaScript puros, sem instalação.
+RPG de ação roguelike, isométrico e sombrio, com tema nórdico. Nove mundos gerados ao acaso, três classes, doze runas, três chefes e morte definitiva. HTML, CSS e JavaScript puros, sem instalação.
 
 ## Publicar
 
@@ -20,15 +20,6 @@ O jogo descobre o repositório pelo endereço. Com domínio próprio, preencha `
 
 Se a branch `main` tiver proteção que impeça a Action de gravar, libere `github-actions[bot]`.
 
-## Armas
-
-| Arma | Golpe |
-| --- | --- |
-| Machado | Atinge também os dois lados do alvo com metade do dano |
-| Lança | Alcança 2 casas e atravessa quem estiver na frente |
-| Martelo | Metade dos golpes empurra o alvo e interrompe o ataque dele |
-| Espada | +15% de chance de golpe crítico |
-
 ## Pontuação
 
 | Item | Pontos |
@@ -38,21 +29,30 @@ Se a branch `main` tiver proteção que impeça a Action de gravar, libere `gith
 | Cada mundo atravessado | 250 |
 | Vencer Fenrir | 2000, mais 1 por turno abaixo de 3000 |
 
+## Saque
+
+Inimigos deixam armas, armaduras e amuletos: comuns, mágicos, raros e lendários. Quanto maior a raridade, mais atributos. Chefes sempre deixam peça rara ou lendária. O que não servir vira prata.
+
+## Combate contínuo
+
+Com a opção ligada, os inimigos à vista agem mesmo se você parar. Desligada, o jogo espera a sua ação. O ranking aceita os dois modos.
+
 ## Controles
 
-| Ação | Teclado | Celular |
+| Ação | Teclado e mouse | Celular |
 | --- | --- | --- |
-| Mover e atacar | Setas, WASD ou clique no mapa | Direcional, deslizar ou tocar no mapa |
+| Andar | Clique ou segure no mapa, setas ou WASD | Toque ou segure no mapa, ou direcional |
+| Atacar | Clique no inimigo | Toque no inimigo |
 | Esquivar 2 casas | Shift com direção | Botão Esquiva e depois a direção |
-| Esperar | Espaço | Botão central |
 | Habilidade | E | Botão da habilidade |
-| Hidromel | Q | Botão Hidromel |
-| Escolher opção | 1, 2, 3 | Tocar |
+| Poção | Q | Botão Poção |
+| Itens e runas | I | Botão Itens |
+| Esperar | Espaço | Botão central |
 
 ## Arquivos
 
 - `engine.js`: regras do jogo. Usado pelo navegador e pela Action. Ao mudar uma regra, aumente `VERSION`.
-- `game.js`, `sprites.js`, `scene.js`, `style.css`, `index.html`: tela, arte e controles.
+- `game.js`, `sprites.js`, `style.css`, `index.html`: tela, arte e controles.
 - `ranking.js`, `config.js`: leitura do ranking e link de registro.
 - `scripts/ranking.mjs`, `.github/workflows/ranking.yml`: conferência e gravação do top 5.
 - `ranking.json`: as 5 melhores runs.

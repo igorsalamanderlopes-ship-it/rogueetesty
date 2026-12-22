@@ -3,7 +3,7 @@
    Ao mudar qualquer regra aqui, aumente VERSION. */
 (function (root) {
   'use strict';
-  const VERSION = 2;
+  const VERSION = 3;
   const W = 31, H = 21, N = W * H;
   const WALL = 0, FLOOR = 1, STAIRS = 2, LAVA = 3, WELL = 4, DRYWELL = 5;
   const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
@@ -33,9 +33,9 @@
     espectro: { name: 'Espectro', hp: 8, atk: 4, def: 0, xp: 7, ai: 'ghost' },
     brasa: { name: 'Brasa viva', hp: 7, atk: 8, def: 0, xp: 7, ai: 'burst' },
     valquiria: { name: 'Valquíria caída', hp: 13, atk: 5, def: 1, xp: 11, ai: 'fast' },
-    fafnir: { name: 'Fafnir', hp: 50, atk: 7, def: 1, xp: 30, ai: 'fafnir', boss: 1 },
-    nidhogg: { name: 'Nidhogg', hp: 90, atk: 11, def: 1, xp: 50, ai: 'nidhogg', boss: 1 },
-    fenrir: { name: 'Fenrir', hp: 200, atk: 17, def: 2, xp: 100, ai: 'fenrir', boss: 1 }
+    fafnir: { name: 'Fafnir', hp: 52, atk: 7, def: 1, xp: 30, ai: 'fafnir', boss: 1 },
+    nidhogg: { name: 'Nidhogg', hp: 115, atk: 13, def: 1, xp: 50, ai: 'nidhogg', boss: 1 },
+    fenrir: { name: 'Fenrir', hp: 250, atk: 19, def: 2, xp: 100, ai: 'fenrir', boss: 1 }
   };
 
   const CLASSES = {
@@ -52,6 +52,27 @@
   };
   const WEAPON_IDS = Object.keys(WEAPONS);
   const DASH_CD = 6;
+
+  /* saque: raridade define quantos atributos a peça tem */
+  const RARITY = ['Comum', 'Mágico', 'Raro', 'Lendário'];
+  const SLOTS = { weapon: 'Arma', armor: 'Armadura', charm: 'Amuleto' };
+  const AFFIX = {
+    atk: { text: v => '+' + v + ' de ataque', of: 'da Fúria', roll: (s, f) => 1 + ri(s, 2) + (f >> 2) },
+    def: { text: v => '+' + v + ' de defesa', of: 'do Carvalho', roll: (s, f) => 1 + (f >> 3) },
+    hp: { text: v => '+' + v + ' de vida máxima', of: 'do Urso', roll: (s, f) => 4 + f + ri(s, 4) },
+    crit: { text: v => '+' + v + '% de golpe crítico', of: 'do Corvo', roll: s => 6 + ri(s, 7) },
+    dodge: { text: v => '+' + v + '% de esquiva', of: 'da Raposa', roll: s => 4 + ri(s, 5) },
+    leech: { text: v => 'Cada inimigo vencido cura ' + v, of: 'de Hel', roll: s => 1 + ri(s, 2) },
+    burn: { text: () => 'Golpes queimam por 3 turnos', of: 'das Brasas', roll: () => 1 },
+    cdr: { text: v => 'Habilidade recarrega ' + v + ' turno antes', of: 'das Nornas', roll: () => 1 },
+    silver: { text: v => '+' + v + '% de prata', of: 'da Cobiça', roll: s => 20 + ri(s, 31) }
+  };
+  const AFFIX_IDS = Object.keys(AFFIX);
+  const ARMORS = ['Gibão de couro', 'Cota de malha', 'Couraça de ferro'], CHARMS = ['Dente de lobo', 'Anel de prata', 'Pingente de osso'];
+  const LEGENDS = {
+    machado: 'Partidor de Raízes', lanca: 'Agulha do Destino', martelo: 'Voz da Tempestade', espada: 'Última Geada',
+    armor: 'Pele do Primeiro Inverno', charm: 'Olho Oferecido'
+  };
 
   const RUNES = {
     uruz: { name: 'Uruz', desc: '+8 de vida máxima e cura 8' },
@@ -91,7 +112,7 @@
       seed: seed >>> 0, r: seed | 0, cls, floor: 0, turn: 0, ft: 0, over: false, won: false, cause: '',
       map: null, seen: null, vis: null, mobs: [], items: [], graves: [], nextId: 1, locked: false,
       pending: null, picks: 0, silver: 0, kills: 0, points: 0, log: [], msgs: [], ev: [],
-      hero: { x: 0, y: 0, hp: c.hp, max: c.hp, atk: c.atk, def: c.def, weapon: c.weapon, wpn: 0, arm: 0, lvl: 1, xp: 0, pot: 1, cd: 0, wall: 0, dash: 0, runes: {} }
+      hero: { x: 0, y: 0, hp: c.hp, max: c.hp, atk: c.atk, def: c.def, weapon: c.weapon, gear: { weapon: null, armor: null, charm: null }, lvl: 1, xp: 0, pot: 1, cd: 0, wall: 0, dash: 0, runes: {} }
     };
     descend(s);
     return s;
@@ -99,11 +120,14 @@
 
   const say = (s, t) => { s.msgs.push(t); if (s.msgs.length > 40) s.msgs.shift(); };
   const has = (s, r) => s.hero.runes[r] || 0;
+  const bonus = (s, k) => { const g = s.hero.gear; let v = 0; for (const o of [g.weapon, g.armor, g.charm]) if (o && o.aff[k]) v += o.aff[k]; return v; };
+  const power = (s, slot) => { const o = s.hero.gear[slot]; return o ? o.pow : 0; };
+  const burns = s => has(s, 'kenaz') + (bonus(s, 'burn') ? 1 : 0);
   const need = lvl => 8 + lvl * 10;
   const coldLimit = s => 230 + (REALMS[s.floor - 1].cold || 0) + 50 * has(s, 'dagaz');
-  const heroAtk = s => s.hero.atk + s.hero.wpn;
-  const heroDef = s => s.hero.def + s.hero.arm;
-  const skillCd = s => CLASSES[s.cls].cd - 2 * has(s, 'ansuz');
+  const heroAtk = s => s.hero.atk + power(s, 'weapon') + bonus(s, 'atk');
+  const heroDef = s => s.hero.def + power(s, 'armor') + bonus(s, 'def');
+  const skillCd = s => Math.max(4, CLASSES[s.cls].cd - 2 * has(s, 'ansuz') - bonus(s, 'cdr'));
   const mobAt = (s, x, y) => s.mobs.find(m => m.x === x && m.y === y && m.hp > 0);
   const walk = (s, x, y) => inside(x, y) && s.map[at(x, y)] !== WALL;
   const free = (s, x, y) => walk(s, x, y) && !mobAt(s, x, y) && !(s.hero.x === x && s.hero.y === y);
@@ -157,10 +181,44 @@
 
   function spawn(s, kind, p, awake) {
     const k = MOBS[kind], f = s.floor - 1;
-    const hp = k.boss ? k.hp : Math.round(k.hp * (100 + 28 * f) / 100);
-    const m = { id: s.nextId++, kind, x: p % W, y: (p / W) | 0, hp, max: hp, atk: k.atk + (k.boss ? 0 : f + (f >> 2)), def: k.def, awake: !!awake, cd: 0, burn: 0, stun: 0, charge: null, phase: 0 };
+    const hp = k.boss ? k.hp : Math.round(k.hp * (100 + 37 * f) / 100);
+    const m = { id: s.nextId++, kind, x: p % W, y: (p / W) | 0, hp, max: hp, atk: k.atk + (k.boss ? 0 : f + (f >> 1)), def: k.def, awake: !!awake, cd: 0, burn: 0, stun: 0, charge: null, phase: 0 };
     s.mobs.push(m);
     return m;
+  }
+
+  function forge(s, slot, min) {
+    const f = s.floor, n = ri(s, 100), rar = Math.max(min, n < 48 ? 0 : n < 80 ? 1 : n < 95 ? 2 : 3);
+    const g = { slot, rar: slot === 'charm' ? Math.max(1, rar) : rar, pow: 0, aff: {}, w: '', name: '' };
+    if (slot === 'weapon') { g.w = pick(s, WEAPON_IDS); g.pow = 1 + (f >> 1); g.name = WEAPONS[g.w].name; }
+    else if (slot === 'armor') { g.pow = (f + 3) >> 2; g.name = ARMORS[Math.min(2, (f - 1) / 3 | 0)]; }
+    else g.name = pick(s, CHARMS);
+    const pool = AFFIX_IDS.filter(k => k !== 'burn' || slot === 'weapon');
+    for (let i = 0; i < g.rar; i++) { const k = pool.splice(ri(s, pool.length), 1)[0]; g.aff[k] = AFFIX[k].roll(s, f); if (i === 0) g.name += ' ' + AFFIX[k].of; }
+    if (g.rar === 3) g.name = LEGENDS[g.w || slot];
+    return g;
+  }
+  const worth = g => g ? g.pow * 3 + g.rar * 4 : 0;
+  const scrap = (s, g) => 6 + s.floor * 3 + g.rar * 12;
+  function drop(s, x, y, boss) {
+    if (!boss && !chance(s, 11)) return;
+    if (s.items.some(o => o.x === x && o.y === y) || s.map[at(x, y)] !== FLOOR) {
+      const o = [0, 1, 2, 3].find(d => s.map[at(x + DX[d], y + DY[d])] === FLOOR && !s.items.some(i => i.x === x + DX[d] && i.y === y + DY[d]));
+      if (o === undefined) return;
+      x += DX[o]; y += DY[o];
+    }
+    const g = forge(s, pick(s, ['weapon', 'armor', 'charm', 'charm']), boss ? 2 : 0);
+    s.items.push({ kind: 'gear', v: 0, x, y, g });
+    s.ev.push({ t: 'loot', x, y, rar: g.rar });
+  }
+  function equip(s, g) {
+    const h = s.hero, old = h.gear[g.slot];
+    if (old && old.aff.hp) h.max -= old.aff.hp;
+    h.gear[g.slot] = g;
+    if (g.aff.hp) { h.max += g.aff.hp; h.hp += g.aff.hp; }
+    h.hp = Math.max(1, Math.min(h.max, h.hp));
+    if (g.w) h.weapon = g.w;
+    say(s, g.name + ' em uso.');
   }
 
   function descend(s) {
@@ -187,7 +245,7 @@
     const put = (kind, v) => { const p = take(); s.items.push({ kind, v, x: p % W, y: (p / W) | 0 }); };
     for (let i = 0; i < ri(s, 2) + (s.floor % 3 === 1 ? 1 : 0) + (R.potions || 0); i++) put('potion', 1);
     for (let i = 0; i < 4; i++) put('silver', 8 + ri(s, 10) + s.floor * 4);
-    if (s.floor % 2) { put('weapon', 1 + (s.floor >> 1)); s.items[s.items.length - 1].w = pick(s, WEAPON_IDS); } else put('armor', (s.floor + 2) >> 2);
+    put('gear', 0); s.items[s.items.length - 1].g = forge(s, s.floor % 2 ? 'weapon' : 'armor', 0);
     m[take()] = WELL;
     if (R.lava) for (let i = 0; i < 26; i++) {
       /* a lava nunca fecha o caminho até a saída */
@@ -236,7 +294,9 @@
     s.points += xp; s.hero.xp += xp;
     s.ev.push({ t: 'die', x: m.x, y: m.y, id: m.id, kind: m.kind });
     say(s, k.name + ' caiu.');
-    if (has(s, 'berkano')) heal(s, has(s, 'berkano'));
+    const cure = has(s, 'berkano') + bonus(s, 'leech');
+    if (cure) heal(s, cure);
+    if (!m.risen) drop(s, m.x, m.y, k.boss && s.floor < 9);
     if (REALMS[s.floor - 1].undead && !m.risen && chance(s, 30)) s.graves.push({ x: m.x, y: m.y, t: 5 });
     if (k.boss) {
       s.locked = false;
@@ -246,10 +306,10 @@
   }
   function strike(s, m, mult, tag, half) {
     let d = heroAtk(s) + ri(s, 3) - 1;
-    const crit = chance(s, 5 + 12 * has(s, 'sowilo') + (s.hero.weapon === 'espada' ? 15 : 0));
+    const crit = chance(s, 5 + 12 * has(s, 'sowilo') + (s.hero.weapon === 'espada' ? 15 : 0) + bonus(s, 'crit'));
     d = d * mult * (crit ? 2 : 1);
     d = Math.max(1, (half ? d >> 1 : d) - m.def);
-    if (has(s, 'kenaz')) m.burn = 3;
+    if (burns(s)) m.burn = 3;
     if (chance(s, 15 * has(s, 'hagalaz'))) { m.stun = MOBS[m.kind].boss ? 1 : 2; }
     hurtMob(s, m, d, crit ? 'crit' : tag);
   }
@@ -282,7 +342,7 @@
         if (m && m.hp > 0) hurtMob(s, m, Math.max(1, heroAtk(s) - m.def), 'thorn');
         return;
       }
-      if (chance(s, 8 * has(s, 'algiz'))) { s.ev.push({ t: 'dodge' }); return; }
+      if (chance(s, Math.min(45, 8 * has(s, 'algiz') + bonus(s, 'dodge')))) { s.ev.push({ t: 'dodge' }); return; }
     }
     const d = pure ? raw : Math.max(1, raw + ri(s, 3) - 1 - heroDef(s));
     h.hp -= d;
@@ -308,7 +368,7 @@
       if (!t.length) return false;
       for (const { m } of t) {
         s.ev.push({ t: 'bolt', x: m.x, y: m.y });
-        if (has(s, 'kenaz')) m.burn = 3;
+        if (burns(s)) m.burn = 3;
         hurtMob(s, m, Math.max(1, heroAtk(s) + 1 + (h.lvl >> 1) - m.def), 'bolt');
       }
     }
@@ -324,12 +384,12 @@
       if (h.pot >= 4) { say(s, 'Você já carrega 4 hidroméis.'); return; }
       h.pot++; say(s, 'Hidromel guardado.');
     } else if (o.kind === 'silver') {
-      const v = ((o.v * (2 + has(s, 'fehu'))) / 2) | 0;
+      const v = (o.v * (100 + 50 * has(s, 'fehu') + bonus(s, 'silver')) / 100) | 0;
       s.silver += v; say(s, '+' + v + ' de prata.');
-    } else if (o.kind === 'weapon') {
-      s.pending = { type: 'weapon', w: o.w, v: o.v }; return;
     } else {
-      h.arm = Math.max(h.arm, o.v); say(s, 'Armadura melhor: +' + h.arm + ' de defesa.');
+      const g = o.g, mine = h.gear[g.slot];
+      if (g.rar > 0 || !mine || worth(g) > worth(mine)) { s.pending = { type: 'gear', g }; return; }
+      const v = scrap(s, g); s.silver += v; say(s, g.name + ' virou ' + v + ' de prata.');
     }
     s.items.splice(i, 1);
     s.ev.push({ t: 'item', kind: o.kind });
@@ -360,14 +420,11 @@
   function choose(s, i) {
     const p = s.pending, h = s.hero;
     if (p.type === 'rune') { s.pending = null; gainRune(s, p.opts[i]); }
-    else if (p.type === 'weapon') {
-      if (i === 1) return false;
+    else if (p.type === 'gear') {
       s.pending = null;
-      if (i === 0) {
-        h.weapon = p.w; h.wpn = p.v;
-        s.items = s.items.filter(o => o.x !== h.x || o.y !== h.y);
-        say(s, WEAPONS[p.w].name + ' +' + p.v + ' em mãos.');
-      }
+      if (i < 2) s.items = s.items.filter(o => o.x !== h.x || o.y !== h.y);
+      if (i === 0) equip(s, p.g);
+      if (i === 1) { s.silver += scrap(s, p.g); say(s, p.g.name + ' virou ' + scrap(s, p.g) + ' de prata.'); }
     }
     else {
       if (i === 0) {
@@ -494,7 +551,7 @@
     for (const m of s.mobs.slice()) {
       if (s.over) break;
       if (m.hp <= 0) continue;
-      if (m.burn > 0) { m.burn--; hurtMob(s, m, 1 + has(s, 'kenaz'), 'burn'); if (m.hp <= 0) continue; }
+      if (m.burn > 0) { m.burn--; hurtMob(s, m, 1 + burns(s), 'burn'); if (m.hp <= 0) continue; }
       if (m.stun > 0) { m.stun--; continue; }
       if (m.charge) { resolve(s, m); continue; }
       if (!m.awake) {
@@ -594,7 +651,7 @@
   }
 
   root.Engine = {
-    VERSION, W, H, WALL, FLOOR, STAIRS, LAVA, WELL, DRYWELL, DX, DY, A, REALMS, MOBS, CLASSES, RUNES, WEAPONS,
+    VERSION, W, H, WALL, FLOOR, STAIRS, LAVA, WELL, DRYWELL, DX, DY, A, REALMS, MOBS, CLASSES, RUNES, WEAPONS, RARITY, SLOTS, AFFIX, scrap, power, bonus, vision,
     newGame, step, score, need, coldLimit, heroAtk, heroDef, skillCd, wellCost, encode, decode, replay, at, walk, mobAt, distances
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
