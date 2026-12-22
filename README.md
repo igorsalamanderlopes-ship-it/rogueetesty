@@ -1,6 +1,6 @@
 # Fimbulvetr
 
-RPG roguelike por turnos com tema nórdico. Nove mundos gerados ao acaso, três classes, doze runas, três chefes e morte definitiva. HTML, CSS e JavaScript puros, sem instalação.
+RPG roguelike por turnos com tema nórdico. Nove mundos gerados ao acaso, três classes, quatro armas, doze runas, três chefes e morte definitiva. HTML, CSS e JavaScript puros, sem instalação.
 
 ## Publicar
 
@@ -20,6 +20,15 @@ O jogo descobre o repositório pelo endereço. Com domínio próprio, preencha `
 
 Se a branch `main` tiver proteção que impeça a Action de gravar, libere `github-actions[bot]`.
 
+## Armas
+
+| Arma | Golpe |
+| --- | --- |
+| Machado | Atinge também os dois lados do alvo com metade do dano |
+| Lança | Alcança 2 casas e atravessa quem estiver na frente |
+| Martelo | Metade dos golpes empurra o alvo e interrompe o ataque dele |
+| Espada | +15% de chance de golpe crítico |
+
 ## Pontuação
 
 | Item | Pontos |
@@ -33,7 +42,8 @@ Se a branch `main` tiver proteção que impeça a Action de gravar, libere `gith
 
 | Ação | Teclado | Celular |
 | --- | --- | --- |
-| Mover e atacar | Setas ou WASD | Direcional ou deslizar no mapa |
+| Mover e atacar | Setas, WASD ou clique no mapa | Direcional, deslizar ou tocar no mapa |
+| Esquivar 2 casas | Shift com direção | Botão Esquiva e depois a direção |
 | Esperar | Espaço | Botão central |
 | Habilidade | E | Botão da habilidade |
 | Hidromel | Q | Botão Hidromel |
@@ -42,7 +52,7 @@ Se a branch `main` tiver proteção que impeça a Action de gravar, libere `gith
 ## Arquivos
 
 - `engine.js`: regras do jogo. Usado pelo navegador e pela Action. Ao mudar uma regra, aumente `VERSION`.
-- `game.js`, `sprites.js`, `style.css`, `index.html`: tela, arte e controles.
+- `game.js`, `sprites.js`, `scene.js`, `style.css`, `index.html`: tela, arte e controles.
 - `ranking.js`, `config.js`: leitura do ranking e link de registro.
 - `scripts/ranking.mjs`, `.github/workflows/ranking.yml`: conferência e gravação do top 5.
 - `ranking.json`: as 5 melhores runs.

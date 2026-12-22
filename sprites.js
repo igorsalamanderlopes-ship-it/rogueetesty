@@ -1,349 +1,218 @@
-/* Sprites originais em texto. Linhas de 8 colunas são espelhadas para 16. */
+/* Arte original desenhada em vetor, numa caixa de 64 x 64. Cada peça recebe luz e sombra
+   automáticas, então o desenho fica nítido em qualquer tamanho de tela. */
 (function (root) {
   'use strict';
-  const COLORS = {
-    k: '#1c1312', r: '#b23a2a', R: '#7c2119', w: '#f3e9d4', s: '#dca77e', g: '#a3adb0', G: '#6b7579', y: '#dba53f',
-    b: '#4c84a1', B: '#2c5168', n: '#7b5033', N: '#4d3021', d: '#4a4648', D: '#302c2f', i: '#c5e7ee', I: '#86bccb',
-    v: '#6d8a50', V: '#435a36', o: '#f0812f', p: '#cfc6b1', P: '#9b917d', u: '#6a4a6e', U: '#44304b'
+  const INK = '#140d12';
+  let g;
+
+  function paint(path, color, o) {
+    g.fillStyle = color; g.fill(path);
+    if (!o.flat) {
+      g.save(); g.clip(path);
+      const l = g.createLinearGradient(16, 6, 50, 60);
+      l.addColorStop(0, 'rgba(255,240,215,.34)'); l.addColorStop(.42, 'rgba(255,240,215,0)'); l.addColorStop(1, 'rgba(8,4,20,.5)');
+      g.fillStyle = l; g.fillRect(-10, -10, 84, 84);
+      g.restore();
+    }
+    if (o.line !== 0) { g.strokeStyle = o.ink || INK; g.lineWidth = o.line || 1.7; g.lineJoin = 'round'; g.stroke(path); }
+  }
+  function both(o, draw) {
+    draw();
+    if (o.m) { g.save(); g.translate(64, 0); g.scale(-1, 1); draw(); g.restore(); }
+  }
+  const p = (d, c, o) => { o = o || {}; both(o, () => paint(new Path2D(d), c, o)); };
+  const e = (x, y, a, b, c, o) => { o = o || {}; both(o, () => { const q = new Path2D(); q.ellipse(x, y, a, b, (o.r || 0) * Math.PI / 180, 0, 7); paint(q, c, o); }); };
+  const s = (d, c, w, o) => { o = o || {}; both(o, () => { g.strokeStyle = c; g.lineWidth = w || 1.5; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(d)); }); };
+  const glow = (x, y, r, c, o) => both(o || {}, () => {
+    const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, c); q.addColorStop(1, c.slice(0, 7) + '00');
+    g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  });
+  const eyes = (x, y, r, c, halo) => { if (halo) glow(x, y, r * 3.4, halo, { m: 1 }); e(x, y, r, r, c, { m: 1, flat: 1, line: 0 }); };
+  const M = { m: 1 }, F = { flat: 1, line: 0 }, FM = { flat: 1, line: 0, m: 1 };
+
+  const WEAPON = {
+    machado() {
+      p('M51 58L54 58L56 14L53 14Z', '#7a4c2c');
+      p('M55 16C61 12 64 16 63 23C63 30 60 33 55 29Z', '#b9c6cc'); p('M54 16C48 13 45 18 46 23C46 28 49 31 54 28Z', '#93a2aa');
+      s('M62.500 17Q64 23 61 29', '#eef6f8', 1.2);
+    },
+    lanca() { p('M53 62L55.500 62L57 14L54.500 14Z', '#80532f'); p('M55.800 0L60 11L56 18L52 11Z', '#c4d1d6'); s('M55.800 3V15', '#74858d', 1); p('M53.500 17H58.500V20H53.500Z', '#c8452f'); },
+    martelo() { p('M52.500 58L55.500 58L56 20L53 20Z', '#6b432a'); p('M45 9L64 9L64 22L45 22Z', '#8b979f'); s('M48.500 9V22M60.500 9V22', '#59656d', 1.6); s('M54.500 12V19M54.500 12L57 14.500', '#8fe3ff', 1.2); },
+    espada() { p('M53 40L57 40L58 9L55 4L52 9Z', '#c9d5da'); s('M55 9V38', '#7f9099', 1.2); p('M49 39H61V43H49Z', '#d9a441'); p('M53.500 43H56.500V50H53.500Z', '#5b3524'); e(55, 51, 2.400, 2.400, '#d9a441'); }
   };
-  const S = {
-    b: `....kkkk
-...knnkk
-...knnnn
-...kNnnn
-...kNkkk
-...kksss
-...kskss
-...kyyss
-..kkyyyy
-.kNNkyyy
-kNnNNkyy
-kskNnNNk
-kskrrrrr
-.kkRrrrr
-..kNNkkk
-..kkkk..`,
-    s: `....kkkk
-...kgggg
-...kgGgg
-...kGGGG
-..kykkkk
-..kyksss
-..kykkss
-..kyksss
-.kkbkkss
-.kbbbbkk
-.kbgbbbb
-.kskbbbb
-.kskyyyy
-..kBBBBB
-..kNNkkk
-..kkkk..`,
-    v: `....kkkk
-...kuuuu
-..kuuUUU
-..kuUUUU
-..kuUkkk
-..kuwsss
-..kuwkss
-..kuwsss
-..kuuwss
-.kuuUwkk
-.kuUuuyy
-.kskuuuu
-.kkkuUuu
-..kuuUuu
-..kuuuUu
-..kkkkkk`,
-    draugr: `....kkkk
-...kpppp
-..kppppp
-..kpkkpp
-..kpkIpp
-..kppppk
-...kpwkw
-....kppp
-..kkGkkk
-.kGGdGGG
-.kpkdGPG
-.kpkddGG
-kpkkRRRR
-kk.kdDdd
-...kPkkk
-..kkkk..`,
-    lobo: `................
-................
-..........k..k..
-.........kGkkGk.
-.........kGGGGGk
-.kk......kGykGGk
-kGGk....kGGGGGGk
-kGGGkkkkGGGgggkk
-.kGGGGGGGGGgwkk.
-..kGGGGGGGGggk..
-..kGGggGGGggk...
-..kGGkggggGGk...
-..kGk.kkkkkGk...
-..kGk.....kGk...
-.kGGk....kGGk...
-.kkkk....kkkk...`,
-    corvo: `................
-................
-................
-..........kkk...
-.........kddDk..
-.........kdrdkkk
-.........kddyyyk
-.k......kdddkkk.
-kDkkkkkkddddk...
-.kDDDDddDDddk...
-..kkDDDDDDddk...
-....kDDDdddk....
-.....kkkddk.....
-.......kyk......
-.......kyk......
-......kkkkk.....`,
-    arqueiro: `......kk
-....kkvv
-...kvvvv
-..kvvVVV
-..kvVkkk
-kkkvkddd
-kddkkidd
-.kkkvddd
-...kvVdd
-..kvvVkk
-.kvVvvyy
-.kdkvvvv
-.kdkVvvv
-..kkvVvv
-...kNNkk
-...kkkk.`,
-    anao: `........
-........
-....kkkk
-...kGggg
-..kGGGgg
-..kyyyyy
-..kskkss
-..ksssss
-.kkroooo
-kGkrrooo
-kGkkrroo
-kskRkrro
-kskRRkrr
-.kkRRRkr
-..kNNNkk
-..kkkkk.`,
-    troll: `..kk....
-.kvvkkkk
-.kvvvvvv
-..kvvvvv
-..kvkkvv
-..kvkyvv
-.kkvvvVV
-kvvkvwkk
-kvvvkkvv
-kvVvvvvv
-kvkVvvpp
-kvkkvppp
-kvvkNNNN
-kkkkNnNn
-..kvvvkk
-.kkkkkk.`,
-    jotun: `...kiikk
-..kiIiii
-..kIIIII
-..kIIkkI
-..kIIkwI
-..kIiiII
-.kkiiiii
-kIIkiiii
-kIIIkiii
-kIBIIkii
-kIkBIIII
-kIkkIIII
-kIIkBBBB
-kkkkBNBN
-..kIIIkk
-.kkkkkk.`,
-    espectro: `....kkkk
-...kiiii
-..kiiiii
-..kikkii
-..kikkii
-..kiiiii
-..kiiikk
-.kiiiikk
-.kiIiiii
-kiikIiii
-kikkIiii
-.k.kIIii
-...kIiIi
-...kIkIi
-....k.kI
-.......k`,
-    brasa: `........
-.....k..
-....kok.
-....kook
-...krook
-..kroooo
-..kroyoo
-.kroyyyy
-.krokkyy
-.krokwyy
-.kroyyyw
-.krooykk
-..krooyy
-..kkrroo
-...kkkrr
-.....kkk`,
-    valquiria: `..kk....
-.kwwkkkk
-.kwkyyyy
-..kyygyy
-..kykkkk
-..kypppp
-..kyrkpp
-..kypppp
-kkkyyppp
-kwwkykkk
-kwwwkggg
-kPwwkGgg
-kPPkkyyy
-.kPkRRRR
-..kkRRkk
-...kkkk.`,
-    fafnir: `.kk..........kk.
-kvvk...kk...kvvk
-kvVvk.kyyk.kvVvk
-kvVVvkvvvvkvVVvk
-kvVVkvvvvvvkVVvk
-kvVkvkkvvkkvkVvk
-.kkkvkyvvykvkkk.
-...kvvvvvvvvk...
-...kvvkvvkvvk...
-..kkvkwkkwkvkk..
-.kvvkkkkkkkkvvk.
-.kvVvyyyyyyvVvk.
-kvvkvvyyyyvvkvvk
-kvk.kvvvvvvk.kvk
-kkkkVvkkkkvVkkkk
-...kkkk..kkkk...`,
-    nidhogg: `...kk......kk...
-..kuk......kuk..
-..kuukkkkkkuuk..
-.kuUuuuuuuuuUuk.
-.kuukkuuuukkuuk.
-.kuukikuukikuuk.
-.kuuuuuuuuuuuuk.
-..kuuUkuukUuuk..
-..kwkwkwwkwkwk..
-...kkkkkkkkkk...
-...kuuuuuuuuk...
-kkkuuppppppuukkk
-kuUuukppppkuuUuk
-kUukkuuuuuukkuUk
-.kkkUuukkuuUkkk.
-...kkkk..kkkk...`,
-    fenrir: `.kk..........kk.
-kDDk........kDDk
-kDdDk......kDdDk
-kDddDkkkkkkDddDk
-.kDddddddddddDk.
-.kDdkkddddkkdDk.
-.kDdkrkddkrkdDk.
-kDddddddddddddDk
-kDdddGGkkGGdddDk
-kDDdGGkkkkGGdDDk
-.kDdGwkwwkwGdDk.
-.kDdGkRrrRkGdDk.
-..kDkwkrrkwkDk..
-..kDDkwkkwkDDk..
-...kDDkkkkDDk...
-....kkk..kkk....`,
-    potion: `........
-........
-........
-........
-......kk
-......kn
-.....kkk
-....kyyy
-...kyyww
-...kyyyy
-...kkkkk
-...kNnNn
-...kNnNn
-....kkkk
-........
-........`,
-    silver: `................
-................
-................
-................
-................
-................
-......kkkk......
-.....kgwwgk.....
-.....kGggGkkk...
-...kkkkkkkgwgk..
-..kgwwgkkGggGk..
-..kGggGkkkkkkk..
-..kkkkkkgwwgk...
-.......kGggGk...
-........kkkk....
-................`,
-    weapon: `............kkk.
-............kgk.
-.......kkkkkkgk.
-......kgggGknk..
-.....kwggGGnk...
-.....kwggGnGk...
-.....kwggnGGk...
-......kwnkGGk...
-.......nk.kk....
-......nk........
-.....nk.........
-....nk..........
-...nk...........
-..rk............
-..kk............
-................`,
-    armor: `........
-........
-........
-...kkkkk
-..krrrrw
-.krrrwwr
-.krrwrrr
-.krwrrkk
-.krwrkgg
-.krwrkgg
-.krrwrkk
-..krrwrr
-...krrww
-....kkkk
-........
-........`
+
+  const D = {
+    /* ---- heróis ---- */
+    b() {
+      p('M14 58C10 44 12 32 22 28H42C52 32 54 44 50 58Q41 62 32 60Q23 62 14 58Z', '#5a3a28');
+      e(25, 59, 5.500, 3.500, '#3a241b', M);
+      p('M20 32Q32 28 44 32L45 55Q32 60 19 55Z', '#8f2f25'); p('M19 46H45V50.500H19Z', '#3b2419'); p('M28 45H36V51.500H28Z', '#e0ab45');
+      p('M20 31C13 33 11 41 13 48L20 49L23 36Z', '#6d4630', M); e(16, 49.500, 3.800, 3.800, '#e2ab80', M);
+      p('M20 20C20 34 44 34 44 20C44 8 20 8 20 20Z', '#e6b088');
+      p('M20 23C22 26 26 25 32 25C38 25 42 26 44 23C46 34 40 43 32 45C24 43 18 34 20 23Z', '#cf6a28');
+      s('M26 32Q28 38 31 42M38 32Q36 38 33 42', '#8c3f16', 1.2); p('M27 28Q32 25 37 28Q32 31 27 28Z', '#7a2a1c', { line: 1 });
+      p('M16 24C12 6 24 2 32 2C40 2 52 6 48 24C46 18 42 16 32 16C22 16 18 18 16 24Z', '#6e4932');
+      e(19, 6.500, 4.800, 4.800, '#6e4932', M); e(19, 7, 2.300, 2.300, '#caa07c', FM);
+      p('M26 10Q32 6 38 10L36 15Q32 17 28 15Z', '#8b6246'); e(32, 10.500, 2.600, 1.800, '#1c1114', F); e(25, 9.500, 1.200, 1.200, '#1c1114', FM);
+      eyes(27, 21, 1.700, '#1b1216'); s('M23.500 18L29 19.200', '#8c3f16', 1.700, M);
+    },
+    s() {
+      p('M15 58C12 44 14 34 22 29H42C50 34 52 44 49 58Q32 63 15 58Z', '#28465c');
+      e(26, 59, 5, 3.300, '#4a2f22', M);
+      p('M21 32Q32 28 43 32L46 56Q32 60 18 56Z', '#3f7d9c');
+      p('M22 31Q32 36 42 31L42 44Q32 48 22 44Z', '#aab8bf'); s('M25 36Q32 39 39 36M25 40Q32 43 39 40', '#6d7d86', 1.100); p('M20 45H44V49H20Z', '#5a3826'); e(32, 47, 2.600, 2.600, '#e0ab45');
+      p('M43 31C50 33 53 41 51 48L45 48L41 36Z', '#3a708c'); e(48.500, 49, 3.600, 3.600, '#ecbd98');
+      p('M19 18C16 28 17 38 14 45L22 40L24 26ZM45 18C48 28 47 36 48 42L42 38L40 26Z', '#e8c15c');
+      p('M21 19C21 33 43 33 43 19C43 8 21 8 21 19Z', '#efc2a0');
+      p('M19 19C18 4 46 4 45 19Q38 15 32 15Q26 15 19 19Z', '#a9b6bd'); p('M30 6H34V22L32 24L30 22Z', '#d9a441'); s('M20 17Q32 11 44 17', '#d9a441', 2.200);
+      eyes(26.500, 22.500, 1.700, '#1d3547'); s('M29 28Q32 29.500 35 28', '#a34f43', 1.300);
+      e(15, 44, 12, 13, '#a63527'); s('M15 32V56M4 44H26', '#f0e2c6', 3); e(15, 44, 11.800, 12.800, 'rgba(0,0,0,0)', { flat: 1, ink: '#c9a24a', line: 2 }); e(15, 44, 3.800, 4, '#c3cdd1');
+    },
+    v() {
+      p('M12 60C14 44 14 30 22 24H42C50 30 50 44 52 60Q32 65 12 60Z', '#4b2f63');
+      p('M23 32Q32 29 41 32L45 60Q32 63 19 60Z', '#6b4488'); s('M28 46L26 60M36 46L38 60', '#432a59', 1.300);
+      p('M21 43H43V47H21Z', '#d9a441'); e(32, 45, 2.600, 2.600, '#7ff0d2');
+      p('M22 32C14 35 11 43 12 50L20 51L25 38Z', '#59397a', M); e(15.500, 51, 3.400, 3.400, '#e9c6b0', M);
+      p('M22 20C22 34 42 34 42 20C42 9 22 9 22 20Z', '#efd0bb');
+      p('M21 17C19 28 22 38 24 45L29 40C25 32 25 24 27 17Z', '#e9e6ee', M);
+      p('M15 32C11 10 22 2 32 2C42 2 53 10 49 32C46 34 44 30 44 24C44 15 38 12 32 12C26 12 20 15 20 24C20 30 18 34 15 32Z', '#573876');
+      s('M21 12Q32 5 43 12', '#d9a441', 1.500);
+      glow(27, 22, 5, '#7ff0d2aa', M); eyes(27, 22, 1.600, '#1d5a55'); s('M29.500 28Q32 29 34.500 28', '#8f4a5c', 1.200); s('M32 14V18M30 16H34', '#7ff0d2', 1.200);
+    },
+    /* ---- inimigos ---- */
+    draugr() {
+      p('M20 32H44L46 54L41 51L38 58L32 52L27 58L23 51L18 55Z', '#56342f'); e(26, 59, 4, 3, '#8d9a85', M);
+      p('M21 31Q32 27 43 31L42 46Q32 50 22 46Z', '#5b6670'); s('M25 35L38 43M38 34L27 44', '#38424b', 1.500);
+      p('M21 32C14 35 13 42 12 49L16 52L20 47L25 38Z', '#93a28c', M); s('M12 50L10 54M15 52L14 56M18 50L19 54', '#d9d5bd', 1.500, M);
+      p('M19 18C19 4 45 4 45 18C45 24 42 26 41 29Q32 34 23 29C22 26 19 24 19 18Z', '#b9c2a4');
+      p('M23 27Q32 31 41 27L39 34Q32 37 25 34Z', '#a3ad8f'); s('M27 29V33M30 30V34M34 30V34M37 29V33', '#2b2a26', 1.200);
+      e(26, 20, 4.200, 4.500, '#1a1b1f', { m: 1, flat: 1, line: 0 }); eyes(26, 20, 1.700, '#d8fdff', '#5fe0ffcc'); p('M32 23L34 27H30Z', '#1a1b1f', F);
+      p('M17 14C18 2 46 2 47 14L43 12L38 15L32 11L26 15L21 12Z', '#6f7a80'); p('M17 13L8 4L20 8Z', '#d6cbaa', M);
+    },
+    lobo() {
+      p('M12 40C4 36 2 26 6 20C10 26 14 28 18 34Z', '#7d8790');
+      p('M13 38C16 30 32 28 42 32L46 46C40 50 20 50 14 46Z', '#6a747e');
+      p('M15 43L13 59H19L22 47ZM36 46L37 59H43L44 44Z', '#59626c'); p('M22 45L23 58H28L29 46ZM31 46L31 58H36L38 46Z', '#454d57');
+      p('M36 36C34 24 38 14 46 14C54 14 58 20 58 26L63 31L60 36L51 38L46 44Z', '#7d8790'); p('M46 44L51 38L58 36L54 42Z', '#c5ccd0');
+      p('M39 18L37 5L46 13ZM49 13L54 5L56 17Z', '#5b646e'); e(62, 31, 2, 1.700, '#17131a', F);
+      p('M52 36L60 35L58 37.500L56 36.500L54 39Z', '#fff7e8', { line: .7 }); glow(51, 23, 6, '#ffc44daa'); e(51, 23, 1.900, 1.600, '#ffd75e', F); s('M47 19L53 21', INK, 1.700);
+    },
+    corvo() {
+      s('M30 48V58M36 48V58M26 59H33M33 59H40', '#c98a2d', 2);
+      p('M8 46L24 34L30 44L12 54Z', '#1f2230'); p('M18 38C20 24 34 20 42 24C48 36 40 50 30 50C22 50 17 46 18 38Z', '#2d3145');
+      p('M20 34C28 28 38 34 38 44C32 50 22 48 12 52C16 46 18 42 20 34Z', '#1b1e2b'); s('M24 40L33 43M21 45L30 47', '#4d5574', 1.300);
+      p('M34 24C32 12 40 8 46 10C54 12 54 22 48 28L40 30Z', '#2d3145'); p('M51 15L63 21L50 23Z', '#dda23a'); s('M51 19L60 21', '#7d541a', 1); glow(46, 16, 5, '#ff4a3caa'); e(46, 16, 2, 2, '#ff6b57', F);
+    },
+    arqueiro() {
+      p('M17 60C16 46 18 34 24 28H40C46 34 48 46 47 60Q32 64 17 60Z', '#274437');
+      p('M23 32H41L43 57Q32 60 21 57Z', '#3f6a4e'); p('M21 45H43V48.500H21Z', '#2b1d1a'); e(32, 46.500, 2.200, 2.200, '#c7d3d6');
+      p('M23 32C16 34 14 42 15 48L21 48L25 37Z', '#355b44', M); e(17.500, 49, 3.200, 3.200, '#5e6580', M);
+      p('M22 19L7 13L21 25Z', '#5e6580', M); p('M22 20C22 34 42 34 42 20C42 9 22 9 22 20Z', '#6c7492');
+      p('M17 28C12 9 24 2 32 1C40 2 52 9 47 28C45 20 40 15 32 15C24 15 19 20 17 28Z', '#335743'); p('M30 1L32 -2L34 1L33 14H31Z', '#4d7a5c', { line: 1 });
+      eyes(27, 22, 1.900, '#f0e9ff', '#b48bffcc'); s('M29.500 28.500H34.500', '#2a2c3d', 1.300);
+      s('M50 26C60 34 60 52 50 60', '#8a5a33', 2.800); s('M50 26V60', '#e8e2d0', .9); s('M40 43H60', '#d9cdb0', 1.500); p('M62 43L57 40V46Z', '#c4d1d6', { line: .8 });
+    },
+    anao() {
+      p('M13 58C12 44 15 36 22 32H42C49 36 52 44 51 58Q32 63 13 58Z', '#6a3425'); e(24, 59, 6, 3.500, '#33231c', M);
+      p('M20 40H44V58Q32 61 20 58Z', '#4d3324'); p('M20 34C12 37 10 44 11 50L19 51L24 40Z', '#8f4a2f', M); e(14.500, 51, 4, 4, '#d99a72', M);
+      p('M20 27C20 39 44 39 44 27C44 16 20 16 20 27Z', '#dea57e');
+      p('M19 31Q26 30 32 32Q38 30 45 31C48 42 40 50 36 58L32 54L28 58C24 50 16 42 19 31Z', '#e2892f'); s('M25 37L29 50M39 37L35 50M32 36V50', '#a85513', 1.300); p('M27 49H31V52H27ZM33 49H37V52H33Z', '#d9c06a', { line: .9 });
+      p('M18 27C16 10 48 10 46 27Q32 21 18 27Z', '#8a969d'); s('M19 24Q32 18 45 24', '#d9a441', 2.200); p('M30 12H34V20H30Z', '#d9a441'); e(32, 31, 3, 2.300, '#c9835d', { line: 1 }); eyes(26.500, 28, 1.600, '#1b1216');
+      p('M52 58L55 58L56 32L53 32Z', '#6b432a'); p('M46 24H63V34H46Z', '#717e87');
+    },
+    troll() {
+      e(23, 59, 7, 4, '#43603c', M);
+      p('M10 48C8 32 18 26 32 26C46 26 56 32 54 48C54 58 44 60 32 60C20 60 10 58 10 48Z', '#5c8550'); p('M19 44C19 34 45 34 45 44C45 54 40 57 32 57C24 57 19 54 19 44Z', '#a9bd84', { line: 0 });
+      p('M16 50H48L46 60L40 57L36 61L32 57L27 61L23 57L18 60Z', '#5c3b26');
+      p('M14 32C4 36 1 46 4 55L13 56L20 40Z', '#527a48', M); s('M5 55L4 59M8 56L8 60M11 56L12 60', '#e6dfc2', 1.700, M);
+      p('M16 19L4 9L18 11Z', '#5c8550', M); p('M15 20C15 4 49 4 49 20C49 32 42 36 32 36C22 36 15 32 15 20Z', '#6d985d');
+      p('M27 18Q32 15 37 18L39 26Q32 30 25 26Z', '#83ad6d'); e(29.500, 25, 1.200, 1, '#22301f', FM);
+      p('M20 29Q32 34 44 29Q40 35 32 35Q24 35 20 29Z', '#2a1a1c', { line: 1 }); p('M23 32L22 23L28 32Z', '#f3e8c8', { m: 1, line: 1 }); eyes(23.500, 17, 2, '#ffe06a', '#ffb93caa'); s('M18 13L28 16', '#34502f', 2.600, M);
+      p('M26 6L30 -1L32 5L36 0L38 6Z', '#2f3b2a');
+    },
+    jotun() {
+      e(23, 59, 7, 4, '#2f5870', M);
+      p('M9 50C7 32 17 25 32 25C47 25 57 32 55 50Q44 60 32 60Q20 60 9 50Z', '#4e87a5'); p('M14 46H50L48 59L41 56L36 61L32 56L28 61L23 56L16 59Z', '#8d7f74'); p('M14 45H50V49H14Z', '#3c2b2a');
+      p('M14 31C3 35 0 46 3 55L13 56L20 40Z', '#457c9a', M); p('M8 34L3 26L13 30ZM14 29L12 20L20 27Z', '#d6f5ff', M);
+      p('M17 19C17 4 47 4 47 19C47 30 42 33 32 33C22 33 17 30 17 19Z', '#6ba6c1');
+      p('M16 22C22 26 26 23 32 23C38 23 42 26 48 22C50 34 42 44 38 50L34 43L31 52L27 43L23 48C20 40 14 34 16 22Z', '#e2f7fd'); s('M25 29L28 40M39 29L36 40M32 29V42', '#93c6d8', 1.300);
+      p('M20 8L16 -3L25 5L28 -4L32 4L36 -4L39 5L48 -3L44 8Q32 3 20 8Z', '#bfeeff'); eyes(25.500, 16.500, 2, '#ffffff', '#7fe4ffcc'); s('M20 12L29 15', '#c9f0fb', 2.500, M);
+    },
+    espectro() {
+      glow(32, 32, 32, '#7fd8ff55');
+      p('M14 30C12 8 24 3 32 3C40 3 52 8 50 30C50 44 56 50 58 60C52 60 50 54 46 54C44 60 40 62 38 55C34 64 30 64 27 55C24 62 20 60 18 54C14 54 12 60 6 60C10 50 14 44 14 30Z', '#a5dcee', { ink: '#3f7c96' });
+      p('M18 30C10 34 6 42 8 48L15 44L22 38Z', '#c2ecf7', { m: 1, ink: '#3f7c96' });
+      p('M20 24C20 12 26 9 32 9C38 9 44 12 44 24C44 32 38 36 32 36C26 36 20 32 20 24Z', '#e4f8fd', { line: 0 });
+      e(26.500, 21, 3.600, 5, '#16283a', FM); e(32, 31, 3.200, 4.500, '#16283a', F); eyes(26.500, 21.500, 1.300, '#8ff4ff', '#5fe0ffcc');
+    },
+    brasa() {
+      glow(32, 36, 32, '#ff8a2f88');
+      p('M32 2C36 12 46 14 44 24C50 22 50 16 50 13C60 26 60 44 50 54C42 62 22 62 14 54C4 44 6 28 16 18C16 24 18 26 21 26C20 16 28 12 32 2Z', '#e2461d', { ink: '#5c1409' });
+      p('M33 14C36 22 44 26 43 34C48 33 48 30 48 28C52 40 48 56 32 57C16 56 12 42 18 32C20 36 22 36 24 35C22 26 30 22 33 14Z', '#ff9a2e', { line: 0 });
+      p('M32 28C40 36 44 42 40 50C36 56 28 56 24 50C20 42 28 38 32 28Z', '#ffe27a', { line: 0, flat: 1 });
+      p('M22 38L30 42L24 45Z', '#3a0e08', { m: 1, flat: 1, line: 0 }); p('M25 49Q32 46 39 49Q32 56 25 49Z', '#3a0e08', F);
+    },
+    valquiria() {
+      p('M24 34C12 20 4 20 0 12C-1 28 4 44 16 50C10 50 8 52 8 54C16 58 24 54 27 48Z', '#cfd3e4', M); s('M4 22Q12 34 23 38M6 32Q14 42 24 43', '#8288a5', 1.300, M);
+      e(27, 60, 4.500, 3, '#4b2c2c', M); p('M22 44H42L47 59L38 56L32 61L26 56L17 59Z', '#7c1f2c');
+      p('M22 30Q32 26 42 30L43 47Q32 51 21 47Z', '#a7b0bc'); s('M32 30V48M24 38Q32 42 40 38', '#646e7d', 1.400); p('M21 44H43V48H21Z', '#d9a441');
+      p('M22 31C16 33 15 40 16 46L21 46L25 37Z', '#8b95a3', M); e(18, 47.500, 3, 3, '#b8bfd2', M);
+      p('M20 18C16 30 19 38 21 44L26 32ZM44 18C48 30 45 38 43 44L38 32Z', '#3c3a56');
+      p('M22 19C22 33 42 33 42 19C42 8 22 8 22 19Z', '#bcc3d6'); eyes(27, 21.500, 1.800, '#ffd6d6', '#ff3f4fcc'); s('M29.500 28H34.500', '#6b3344', 1.300);
+      p('M20 19C18 4 46 4 44 19L38 15L32 20L26 15Z', '#d3a03c'); p('M21 12L12 0C14 8 14 14 20 18Z', '#f1f2f8', M);
+    },
+    /* ---- chefes ---- */
+    fafnir() {
+      p('M20 30C8 24 4 12 2 2C12 6 22 10 27 22Z', '#2f5b38', M); s('M4 6Q14 16 23 27M4 6Q8 20 15 27', '#1d3a24', 1.300, M);
+      p('M46 56C58 60 64 52 60 44C58 50 54 50 48 48Z', '#4b8a4c');
+      p('M16 48C14 36 20 28 32 28C44 28 50 36 48 48C48 58 42 61 32 61C22 61 16 58 16 48Z', '#4b8a4c'); p('M23 42Q32 36 41 42L40 59Q32 61 24 59Z', '#e2bf5c', { line: 1 }); s('M23 46H41M23 50.500H41M24 55H40', '#9c7a2c', 1.200);
+      e(18, 58, 7, 4, '#3f7741', M); s('M12 59V61.500M16 60V62.500M20 60V62.500', '#f2e6c0', 1.700, M);
+      p('M22 18L14 3L28 11Z', '#e5d9ae', M); p('M19 20C19 8 45 8 45 20C47 28 43 33 41 37Q32 41 23 37C21 33 17 28 19 20Z', '#5da05a');
+      p('M25 25Q32 21 39 25L40 35Q32 39 24 35Z', '#76b56b', { line: 1 }); e(29, 28, 1.300, 1.100, '#16240f', FM); p('M23 33Q32 38 41 33L40 38Q32 42 24 38Z', '#35100f', { line: 1 }); p('M25 34.500L26.500 38L28 35.300ZM30 36L31 39L32 36Z', '#fff5dc', { m: 1, line: .5 });
+      glow(32, 38, 8, '#ff8a2f99'); eyes(25, 20, 2.200, '#ffe15c', '#ffb02ecc'); s('M25 18.500V21.500', '#2a1204', 1, M); s('M19 15L29 19', '#2b5a30', 2.500, M); p('M30 10L32 3L34 10Z', '#e2bf5c', { line: 1 });
+    },
+    nidhogg() {
+      p('M8 56C-2 44 8 34 18 40L22 52Z', '#3a2550', M);
+      p('M12 60C4 56 8 46 20 44C14 30 22 24 32 24C42 24 50 30 44 44C56 46 60 56 52 60Q32 65 12 60Z', '#52347a'); p('M24 34Q32 30 40 34L42 60Q32 63 22 60Z', '#b69cd0', { line: 1 }); s('M24 40H40M23 45.500H41M23 51H41M22 56H42', '#7a5b9c', 1.200);
+      p('M18 14L4 1L10 18ZM46 14L60 1L54 18Z', '#cfd8d2'); p('M14 16L1 18L15 24Z', '#43295f', M);
+      p('M15 18C15 3 49 3 49 18C50 28 46 34 43 39Q32 44 21 39C18 34 14 28 15 18Z', '#66448f');
+      p('M20 30Q32 37 44 30L42 41Q32 47 22 41Z', '#1c0c22', { line: 1 }); p('M21 31L23 40L26 33ZM27 33.500L28.500 38.500L30.500 34Z', '#f4f0e0', { m: 1, line: .6 }); p('M24 42L26 38L28 43Z', '#f4f0e0', { m: 1, line: .6 });
+      p('M20 16L30 21L22 25Z', '#120818', FM); eyes(24.500, 20.800, 2, '#c8ffd8', '#54ffa8dd'); e(29.500, 27, 1.200, 1.700, '#1c0c22', FM); p('M29 6L32 -2L35 6L32 12Z', '#8f6bbb', { line: 1 }); p('M22 8L23 1L27 7Z', '#8f6bbb', { m: 1, line: 1 });
+    },
+    fenrir() {
+      p('M6 60C2 40 12 28 32 28C52 28 62 40 58 60Q32 66 6 60Z', '#23252f'); p('M10 40L3 36L9 48L2 48L10 56M54 40L61 36L55 48L62 48L54 56', '#23252f');
+      s('M12 50Q32 60 52 50', '#7f8a93', 3); s('M20 54L18 62M44 54L47 61', '#7f8a93', 2.200);
+      p('M14 22L10 -1L27 11Z', '#2f323f', M); p('M15.500 17L14 6L22 12Z', '#7b4a55', { m: 1, line: 0 });
+      p('M10 28C10 10 22 6 32 6C42 6 54 10 54 28L60 36L50 40L46 48Q32 54 18 48L14 40L4 36Z', '#3a3e4d');
+      p('M32 10L38 24L42 40Q32 46 22 40L26 24Z', '#6a7183', { line: 0 });
+      p('M20 36Q32 30 44 36L42 50Q32 58 22 50Z', '#471119', { line: 1.300 }); p('M26 46Q32 42 38 46L36 53Q32 55 28 53Z', '#c4414a', { line: 0 });
+      p('M21 36L24 46L27 35ZM28 34L29.500 39L31 34Z', '#fbf6e6', { m: 1, line: .7 }); p('M23 50L25.500 43L28 52Z', '#fbf6e6', { m: 1, line: .7 });
+      p('M24 28Q32 22 40 28L38 34Q32 31 26 34Z', '#8c93a3', { line: 1 }); p('M28 26H36L32 31Z', '#0e0c12', F);
+      p('M14 21L27 25L18 29Z', '#0e0c12', FM); eyes(21, 25.200, 2.300, '#ffd2a8', '#ff4326ee'); s('M12 18L27 23', '#1c1e27', 2.800, M);
+    },
+    /* ---- itens ---- */
+    potion() { p('M23 20H41V24C50 28 52 36 51 44C50 54 42 57 32 57C22 57 14 54 13 44C12 36 14 28 23 24Z', '#7c4d2c'); p('M16 40Q32 45 48 40Q50 54 32 54Q14 54 16 40Z', '#e8ab3c', { line: 0 }); s('M14 34Q32 39 50 34M15 49Q32 54 49 49', '#c7ced1', 2.500); e(32, 20, 9, 3.500, '#ffe7a8'); p('M26 11H38V20H26Z', '#a3744a'); },
+    silver() { for (const [x, y] of [[22, 46], [42, 47], [32, 38], [31, 52]]) { e(x, y, 10, 6.500, '#c9d6dc'); e(x, y - 1, 6, 3.500, '#eef6f9', { line: 0 }); } glow(38, 34, 9, '#ffffffcc'); },
+    armor() { e(32, 34, 22, 23, '#a63527'); s('M32 12V56M11 34H53', '#f0e2c6', 5); e(32, 34, 21.500, 22.500, 'rgba(0,0,0,0)', { flat: 1, ink: '#c9a24a', line: 3 }); e(32, 34, 7, 7, '#c3cdd1'); }
   };
-  const cache = {};
-  function sprite(id, flash) {
-    const key = id + (flash || '');
-    if (cache[key]) return cache[key];
-    const c = document.createElement('canvas');
-    c.width = c.height = 16;
-    const g = c.getContext('2d');
-    S[id].split('\n').forEach((row, y) => {
-      const full = row.length === 8 ? row + [...row].reverse().join('') : row;
-      [...full].forEach((ch, x) => {
-        if (ch === '.') return;
-        g.fillStyle = flash || COLORS[ch];
-        g.fillRect(x, y, 1, 1);
-      });
-    });
-    return (cache[key] = c);
+
+  const cache = new Map();
+  /* id: criatura ou item. weapon: arma na mão do herói. px: lado em pixels. */
+  function sprite(id, px, weapon, white) {
+    px = Math.max(8, Math.round(px));
+    const key = id + '|' + px + '|' + (weapon || '') + (white ? '|w' : '');
+    let c = cache.get(key);
+    if (c) return c;
+    c = document.createElement('canvas'); c.width = c.height = px;
+    g = c.getContext('2d');
+    /* margem para chifres, asas e armas */
+    g.scale(px / 72, px / 72); g.translate(4, 6);
+    if (WEAPON[id]) { g.translate(-24, 0); WEAPON[id](); }
+    else { D[id](); if (weapon) { g.save(); if (id === 's') g.translate(-6, 0); WEAPON[weapon](); g.restore(); } }
+    if (white) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, px, px); }
+    if (cache.size > 400) cache.clear();
+    cache.set(key, c);
+    return c;
   }
 
   /* runas em traços, caixa de 10 x 16 */
@@ -354,5 +223,5 @@ kDDdGGkkkkGGdDDk
     mannaz: 'M1 15V1L9 7M9 15V1L1 7', laguz: 'M3 15V1L8 5', raido: 'M3 15V1L8 4L3 8L8 15'
   };
   const runeSvg = id => '<svg class="rune" viewBox="-1 -1 12 18" aria-hidden="true"><path d="' + RUNE_PATHS[id] + '"/></svg>';
-  root.Art = { S, sprite, RUNE_PATHS, runeSvg };
+  root.Art = { D, WEAPON, sprite, RUNE_PATHS, runeSvg };
 })(globalThis);

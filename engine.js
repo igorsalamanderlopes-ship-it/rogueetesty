@@ -3,11 +3,11 @@
    Ao mudar qualquer regra aqui, aumente VERSION. */
 (function (root) {
   'use strict';
-  const VERSION = 1;
+  const VERSION = 2;
   const W = 31, H = 21, N = W * H;
   const WALL = 0, FLOOR = 1, STAIRS = 2, LAVA = 3, WELL = 4, DRYWELL = 5;
   const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
-  const A = { UP: 0, RIGHT: 1, DOWN: 2, LEFT: 3, WAIT: 4, POTION: 5, SKILL: 6, PICK1: 7, PICK2: 8, PICK3: 9 };
+  const A = { UP: 0, RIGHT: 1, DOWN: 2, LEFT: 3, WAIT: 4, POTION: 5, SKILL: 6, PICK1: 7, PICK2: 8, PICK3: 9, DASH: 10 };
   const MAX_ACTIONS = 9000;
 
   const REALMS = [
@@ -35,14 +35,23 @@
     valquiria: { name: 'Valquíria caída', hp: 13, atk: 5, def: 1, xp: 11, ai: 'fast' },
     fafnir: { name: 'Fafnir', hp: 50, atk: 7, def: 1, xp: 30, ai: 'fafnir', boss: 1 },
     nidhogg: { name: 'Nidhogg', hp: 90, atk: 11, def: 1, xp: 50, ai: 'nidhogg', boss: 1 },
-    fenrir: { name: 'Fenrir', hp: 170, atk: 15, def: 2, xp: 100, ai: 'fenrir', boss: 1 }
+    fenrir: { name: 'Fenrir', hp: 200, atk: 17, def: 2, xp: 100, ai: 'fenrir', boss: 1 }
   };
 
   const CLASSES = {
-    b: { name: 'Berserker', hp: 28, atk: 5, def: 0, cd: 12, skill: 'Fúria', desc: 'Golpeia todos os inimigos ao redor com dano dobrado.' },
-    s: { name: 'Escudeira', hp: 30, atk: 4, def: 1, cd: 18, skill: 'Muralha', desc: 'Por 3 turnos nada fere você, e quem ataca toma o golpe de volta.' },
-    v: { name: 'Völva', hp: 22, atk: 3, def: 0, cd: 11, skill: 'Galdr', desc: 'Raios atingem os 2 inimigos mais próximos à vista.' }
+    b: { name: 'Berserker', hp: 28, atk: 5, def: 0, cd: 12, weapon: 'machado', skill: 'Fúria', desc: 'Golpeia todos os inimigos ao redor com dano dobrado.' },
+    s: { name: 'Escudeira', hp: 30, atk: 4, def: 1, cd: 18, weapon: 'espada', skill: 'Muralha', desc: 'Por 3 turnos nada fere você, e quem ataca toma o golpe de volta.' },
+    v: { name: 'Völva', hp: 22, atk: 3, def: 0, cd: 11, weapon: 'lanca', skill: 'Galdr', desc: 'Raios atingem os 2 inimigos mais próximos à vista.' }
   };
+
+  const WEAPONS = {
+    machado: { name: 'Machado', desc: 'Atinge também os dois lados do alvo com metade do dano' },
+    lanca: { name: 'Lança', desc: 'Alcança 2 casas e atravessa quem estiver na frente' },
+    martelo: { name: 'Martelo', desc: 'Metade dos golpes empurra o alvo e interrompe o ataque dele' },
+    espada: { name: 'Espada', desc: '+15% de chance de golpe crítico' }
+  };
+  const WEAPON_IDS = Object.keys(WEAPONS);
+  const DASH_CD = 6;
 
   const RUNES = {
     uruz: { name: 'Uruz', desc: '+8 de vida máxima e cura 8' },
@@ -82,7 +91,7 @@
       seed: seed >>> 0, r: seed | 0, cls, floor: 0, turn: 0, ft: 0, over: false, won: false, cause: '',
       map: null, seen: null, vis: null, mobs: [], items: [], graves: [], nextId: 1, locked: false,
       pending: null, picks: 0, silver: 0, kills: 0, points: 0, log: [], msgs: [], ev: [],
-      hero: { x: 0, y: 0, hp: c.hp, max: c.hp, atk: c.atk, def: c.def, wpn: 0, arm: 0, lvl: 1, xp: 0, pot: 1, cd: 0, wall: 0, runes: {} }
+      hero: { x: 0, y: 0, hp: c.hp, max: c.hp, atk: c.atk, def: c.def, weapon: c.weapon, wpn: 0, arm: 0, lvl: 1, xp: 0, pot: 1, cd: 0, wall: 0, dash: 0, runes: {} }
     };
     descend(s);
     return s;
@@ -148,7 +157,7 @@
 
   function spawn(s, kind, p, awake) {
     const k = MOBS[kind], f = s.floor - 1;
-    const hp = k.boss ? k.hp : Math.round(k.hp * (100 + 24 * f) / 100);
+    const hp = k.boss ? k.hp : Math.round(k.hp * (100 + 28 * f) / 100);
     const m = { id: s.nextId++, kind, x: p % W, y: (p / W) | 0, hp, max: hp, atk: k.atk + (k.boss ? 0 : f + (f >> 2)), def: k.def, awake: !!awake, cd: 0, burn: 0, stun: 0, charge: null, phase: 0 };
     s.mobs.push(m);
     return m;
@@ -178,7 +187,7 @@
     const put = (kind, v) => { const p = take(); s.items.push({ kind, v, x: p % W, y: (p / W) | 0 }); };
     for (let i = 0; i < ri(s, 2) + (s.floor % 3 === 1 ? 1 : 0) + (R.potions || 0); i++) put('potion', 1);
     for (let i = 0; i < 4; i++) put('silver', 8 + ri(s, 10) + s.floor * 4);
-    if (s.floor % 2) put('weapon', 1 + (s.floor >> 1)); else put('armor', (s.floor + 2) >> 2);
+    if (s.floor % 2) { put('weapon', 1 + (s.floor >> 1)); s.items[s.items.length - 1].w = pick(s, WEAPON_IDS); } else put('armor', (s.floor + 2) >> 2);
     m[take()] = WELL;
     if (R.lava) for (let i = 0; i < 26; i++) {
       /* a lava nunca fecha o caminho até a saída */
@@ -235,13 +244,30 @@
       else say(s, 'A passagem para ' + REALMS[s.floor].name + ' está aberta.');
     }
   }
-  function strike(s, m, mult, tag) {
+  function strike(s, m, mult, tag, half) {
     let d = heroAtk(s) + ri(s, 3) - 1;
-    const crit = chance(s, 5 + 12 * has(s, 'sowilo'));
-    d = Math.max(1, d * mult * (crit ? 2 : 1) - m.def);
+    const crit = chance(s, 5 + 12 * has(s, 'sowilo') + (s.hero.weapon === 'espada' ? 15 : 0));
+    d = d * mult * (crit ? 2 : 1);
+    d = Math.max(1, (half ? d >> 1 : d) - m.def);
     if (has(s, 'kenaz')) m.burn = 3;
     if (chance(s, 15 * has(s, 'hagalaz'))) { m.stun = MOBS[m.kind].boss ? 1 : 2; }
     hurtMob(s, m, d, crit ? 'crit' : tag);
+  }
+  /* golpe comum: o desenho do ataque depende da arma */
+  function attack(s, dir, m) {
+    const h = s.hero, dx = DX[dir], dy = DY[dir], w = h.weapon;
+    s.ev.push({ t: 'swing', dx, dy, w });
+    strike(s, m, 1);
+    if (w === 'machado') {
+      for (const k of [1, -1]) { const o = mobAt(s, h.x + dx + k * dy, h.y + dy + k * dx); if (o) strike(s, o, 1, 'side', true); }
+    } else if (w === 'lanca') {
+      const o = mobAt(s, h.x + 2 * dx, h.y + 2 * dy);
+      if (o && o !== m) strike(s, o, 1);
+    } else if (w === 'martelo' && m.hp > 0 && !MOBS[m.kind].boss && chance(s, 50)) {
+      m.charge = null;
+      if (free(s, m.x + dx, m.y + dy)) { m.x += dx; m.y += dy; } else m.stun = Math.max(m.stun, 1);
+      s.ev.push({ t: 'push', x: m.x, y: m.y });
+    }
   }
   function heal(s, v) {
     const h = s.hero, g = Math.min(v, h.max - h.hp);
@@ -301,7 +327,7 @@
       const v = ((o.v * (2 + has(s, 'fehu'))) / 2) | 0;
       s.silver += v; say(s, '+' + v + ' de prata.');
     } else if (o.kind === 'weapon') {
-      h.wpn = Math.max(h.wpn, o.v); say(s, 'Arma melhor: +' + h.wpn + ' de ataque.');
+      s.pending = { type: 'weapon', w: o.w, v: o.v }; return;
     } else {
       h.arm = Math.max(h.arm, o.v); say(s, 'Armadura melhor: +' + h.arm + ' de defesa.');
     }
@@ -334,6 +360,15 @@
   function choose(s, i) {
     const p = s.pending, h = s.hero;
     if (p.type === 'rune') { s.pending = null; gainRune(s, p.opts[i]); }
+    else if (p.type === 'weapon') {
+      if (i === 1) return false;
+      s.pending = null;
+      if (i === 0) {
+        h.weapon = p.w; h.wpn = p.v;
+        s.items = s.items.filter(o => o.x !== h.x || o.y !== h.y);
+        say(s, WEAPONS[p.w].name + ' +' + p.v + ' em mãos.');
+      }
+    }
     else {
       if (i === 0) {
         const c = Math.ceil(h.max * 3 / 10);
@@ -491,25 +526,37 @@
       s.log.push(a);
       return true;
     }
-    if (!(a >= 0 && a <= 6)) return false;
+    if (!(a >= 0 && a <= 6) && !(a >= 10 && a <= 13)) return false;
     let down = false;
+    const land = () => {
+      pickup(s);
+      const c = s.map[at(h.x, h.y)];
+      if (c === LAVA) hurtHero(s, 3, null, 'Lava de Muspelheim', true);
+      if (c === WELL && !s.over) s.pending = { type: 'well' };
+      if (c === STAIRS) { if (s.locked) say(s, 'A passagem está selada. Vença o guardião.'); else down = true; }
+    };
     if (a < 4) {
-      const x = h.x + DX[a], y = h.y + DY[a], m = mobAt(s, x, y);
-      if (m) { s.ev.push({ t: 'swing', dx: DX[a], dy: DY[a] }); strike(s, m, 1); }
+      const x = h.x + DX[a], y = h.y + DY[a];
+      let m = mobAt(s, x, y);
+      if (!m && h.weapon === 'lanca' && walk(s, x, y)) { const o = mobAt(s, x + DX[a], y + DY[a]); if (o && s.vis[at(o.x, o.y)]) m = o; }
+      if (m) attack(s, a, m);
       else if (!walk(s, x, y)) return false;
-      else {
-        h.x = x; h.y = y; pickup(s);
-        const c = s.map[at(x, y)];
-        if (c === LAVA) hurtHero(s, 3, null, 'Lava de Muspelheim', true);
-        if (c === WELL && !s.over) s.pending = { type: 'well' };
-        if (c === STAIRS) { if (s.locked) say(s, 'A passagem está selada. Vença o guardião.'); else down = true; }
-      }
+      else { h.x = x; h.y = y; land(); }
+    } else if (a >= A.DASH) {
+      const d = a - A.DASH, x = h.x, y = h.y;
+      if (h.dash > 0) return false;
+      for (let i = 0; i < 2 && free(s, h.x + DX[d], h.y + DY[d]); i++) { h.x += DX[d]; h.y += DY[d]; }
+      if (h.x === x && h.y === y) return false;
+      h.dash = DASH_CD + 1;
+      s.ev.push({ t: 'dash', x, y });
+      land();
     } else if (a === A.POTION) {
       if (!h.pot || h.hp >= h.max) return false;
       h.pot--; heal(s, Math.ceil(h.max * 40 / 100));
     } else if (a === A.SKILL && !skill(s)) return false;
     s.log.push(a); s.turn++; s.ft++;
     if (h.cd > 0) h.cd--;
+    if (h.dash > 0) h.dash--;
     if (down) { descend(s); return true; }
     s.mobs = s.mobs.filter(m => m.hp > 0);
     if (!s.over) { look(s); world(s); }
@@ -547,7 +594,7 @@
   }
 
   root.Engine = {
-    VERSION, W, H, WALL, FLOOR, STAIRS, LAVA, WELL, DRYWELL, DX, DY, A, REALMS, MOBS, CLASSES, RUNES,
+    VERSION, W, H, WALL, FLOOR, STAIRS, LAVA, WELL, DRYWELL, DX, DY, A, REALMS, MOBS, CLASSES, RUNES, WEAPONS,
     newGame, step, score, need, coldLimit, heroAtk, heroDef, skillCd, wellCost, encode, decode, replay, at, walk, mobAt, distances
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
