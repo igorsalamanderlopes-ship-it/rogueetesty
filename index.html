@@ -2,9 +2,9 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Fimbulvetr</title>
-<meta name="claude:search" content="Fimbulvetr, um RPG de ação roguelike isométrico e sombrio com tema nórdico, em português. O jogador escolhe Berserker, Escudeira ou Völva, atravessa nove mundos gerados ao acaso, recolhe saque com raridades, junta runas e enfrenta Fafnir, Nidhogg e Fenrir. Tem orbes de vida e energia, luz de tochas, controles de toque e ranking das 5 melhores runs salvo no GitHub.">
+<meta name="claude:search" content="Fimbulvetr, um RPG de ação roguelike isométrico e sombrio com tema nórdico, em português. O jogador escolhe entre 7 classes, anda livremente por nove mundos gerados ao acaso, usa habilidades, monta árvore de talentos, combina e funde itens com raridades e conjuntos, e enfrenta Fafnir, Nidhogg e Fenrir. Tem direcional de toque, run guardada para continuar depois e ranking das 5 melhores runs no GitHub.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -17,13 +17,16 @@
     <div class="intro">
       <h1>Fimbulvetr</h1>
       <p>O grande inverno começou. Atravesse os nove mundos e vença Fenrir antes que o frio vença você. A morte é definitiva.</p>
+      <div id="saved" hidden></div>
       <form id="start">
-        <fieldset id="classes"><legend>Quem vai descer?</legend></fieldset>
+        <p class="lbl" id="clslbl">Quem vai descer?</p>
+        <div id="classes" role="radiogroup" aria-labelledby="clslbl"></div>
+        <div id="clsinfo"></div>
         <div class="go">
           <label for="name">Nome do herói</label>
           <input id="name" maxlength="16" autocomplete="off" required>
-          <button class="main">Começar run</button>
-          <label class="opt"><input type="checkbox" id="live" checked> Combate contínuo: os inimigos agem mesmo se você parar</label>
+          <button class="main" id="startbtn">Começar run</button>
+          <p id="startmsg" role="status"></p>
         </div>
       </form>
     </div>
@@ -40,6 +43,8 @@
     <canvas id="cv" aria-label="Mapa do jogo"></canvas>
     <div id="world"><strong id="realm"></strong><span id="path"></span></div>
     <div id="purse"><span id="points"></span><span id="silver"></span></div>
+    <div id="menu"><button data-a="bag" id="mbag">Itens</button><button data-a="tal" id="mtal">Talentos</button><button data-a="pause" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></button></div>
+    <p id="toast" role="status" hidden></p>
     <div id="boss" hidden><span></span><i><b></b></i></div>
     <div id="log" role="log" aria-live="polite"></div>
   </div>
@@ -53,21 +58,18 @@
       <div class="orb"><canvas id="enorb" width="208" height="208" aria-hidden="true"></canvas><span id="en"></span></div>
     </div>
     <div id="pad">
-      <div class="cross">
-        <button data-a="3" aria-label="Andar para cima e esquerda"><svg viewBox="0 0 24 24"><path d="M5 5h11L5 16z"/></svg></button>
-        <button data-a="0" aria-label="Andar para cima e direita"><svg viewBox="0 0 24 24"><path d="M19 5v11L8 5z"/></svg></button>
-        <button data-a="2" aria-label="Andar para baixo e esquerda"><svg viewBox="0 0 24 24"><path d="M5 19V8l11 11z"/></svg></button>
-        <button data-a="1" aria-label="Andar para baixo e direita"><svg viewBox="0 0 24 24"><path d="M19 19H8L19 8z"/></svg></button>
-        <button data-a="4" aria-label="Esperar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg></button>
-      </div>
+      <div id="zone" aria-hidden="true"><span>Arraste para andar</span></div>
       <div class="acts">
-        <button data-a="6" id="skill"></button>
-        <button data-a="dash" id="dash"></button>
-        <button data-a="5" id="potion"></button>
-        <button data-a="bag" id="bag"></button>
+        <button data-a="atk" id="atk"></button>
+        <button data-a="34" id="skill"></button>
+        <button data-a="35" id="skill2"></button>
+        <button data-a="36" id="dash"></button>
+        <button data-a="37" id="potion"></button>
       </div>
     </div>
   </aside>
+  <div id="base" hidden><i id="knob"></i></div>
+  <div id="turn" hidden><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M2 14a10 10 0 0 0 4 6M22 10a10 10 0 0 0-4-6"/></svg><strong>Vire o celular de lado</strong><p>O jogo foi feito para a tela deitada. Se ela não girar, desligue o bloqueio de rotação.</p><button class="second" id="upright">Jogar em pé mesmo</button></div>
   <div id="modal" hidden><div role="dialog" aria-modal="true" aria-labelledby="mt" id="box"></div></div>
 </main>
 
