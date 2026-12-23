@@ -527,6 +527,7 @@
       else if (c === 'f') s.fields.push({ kind: 'brasas', x: h.x, y: h.y, r: 1.6, t: 150, every: 12, pct: .45 * up, follow: 1 });
       else { if (!t.length) return false; s.ev.push({ t: 'nova', x: h.x, y: h.y, r: 6, dark: 1 }); for (const m of t) { m.burn = Math.max(m.burn, Math.round(s.st.atk * .5 * up / 100)); m.bt = 150; m.slow = 150; hurtMob(s, m, s.st.atk * .5, 'bolt'); } }
     }
+    s.ev.push({ t: 'skill', c, n, x: h.x, y: h.y, ax: h.ax, ay: h.ay, list: t }); /* só para o desenho */
     h.cdMax[n] = Math.round(CLASSES[c].cd[n] * TICK * 100 / (100 + s.st.cdr * 1.4)); h.cd[n] = h.cdMax[n];
     return true;
   }

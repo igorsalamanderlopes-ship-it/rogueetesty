@@ -5,13 +5,54 @@
   const INK = '#0b080b';
   let g;
 
+  /* ---------- materiais: cada peça recebe a textura do que ela é ---------- */
+  let CUR = '';
+  const SKINS = ['#a97558', '#a8755a', '#9c6b4f', '#bb8b70', '#a89a94', '#c08d6c', '#b18a72', '#b07a58', '#b98363', '#c9cfc2', '#96684f', '#8b5f49', '#4b4d5c'];
+  const PELT = { b: ['#4b3427', '#3e2a20', '#5a3f30', '#4a3326', '#4a2f22'], jotun: ['#5c5249'], anao: [], troll: ['#36261e'] };
+  const BODY = { lobo: 'pelo', fenrir: 'pelo', corvo: 'pena', fafnir: 'escama', nidhogg: 'escama', troll: 'couro', jotun: 'couro', brasa: '', espectro: 'pano' };
+  const memo = new Map();
+  function material(hex) {
+    if (!/^#[0-9a-f]{6}$/i.test(hex)) return '';
+    const k = CUR + hex; if (memo.has(k)) return memo.get(k);
+    const [a, b, c] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), hi = Math.max(a, b, c), lo = Math.min(a, b, c), sat = hi ? (hi - lo) / hi : 0, bone = sat > .1 && sat < .36 && a >= b && b > c && hi > 130;
+    let m = 'pano';
+    if (SKINS.includes(hex)) m = 'pele'; else if ((PELT[CUR] || []).includes(hex)) m = 'pelo'; else if (bone) m = 'osso';
+    else if (CUR in BODY) m = BODY[CUR]; else if (sat < .2 && hi > 64) m = 'metal'; else if (a > b && b > c && sat > .3 && hi < 150) m = 'couro'; else if (a > 120 && b > 90 && c < 110 && sat > .4 && a - b < 70) m = 'metal';
+    memo.set(k, m); return m;
+  }
+  /* desenhos repetidos em cinza, 128 pontos para 32 unidades da figura */
+  const weave = {};
+  function pattern(m) {
+    if (weave[m]) return weave[m];
+    const c = document.createElement('canvas'); c.width = c.height = 128; const q = c.getContext('2d'); let s = m.length * 991 + m.charCodeAt(0); const n = () => (s = (s * 16807) % 2147483647) / 2147483647, dark = a => `rgba(6,3,8,${a})`, lite = a => `rgba(255,238,212,${a})`;
+    /* repete nas bordas para a emenda não aparecer */
+    const tile = (x, y, z, fn) => { for (const i of [0, x < z ? 128 : x > 128 - z ? -128 : 0]) for (const j of [0, y < z ? 128 : y > 128 - z ? -128 : 0]) { q.save(); q.translate(x + i, y + j); fn(); q.restore(); if (!i && !j) continue; } };
+    if (m === 'metal') { for (let i = 0; i < 150; i++) { const x = n() * 128, y = n() * 128, l = 10 + n() * 34, k = n(); tile(x, y, 44, () => { q.strokeStyle = k < .5 ? dark(.05 + n() * .2) : lite(.05 + n() * .22); q.lineWidth = .6 + n(); q.beginPath(); q.moveTo(0, 0); q.lineTo(l, -l * .28); q.stroke(); }); } for (let i = 0; i < 16; i++) { const x = n() * 128, y = n() * 128, z = 3 + n() * 5; tile(x, y, 9, () => { const l = q.createRadialGradient(-z * .3, -z * .3, 0, 0, 0, z); l.addColorStop(0, dark(.3)); l.addColorStop(.8, lite(.16)); l.addColorStop(1, lite(0)); q.fillStyle = l; q.beginPath(); q.arc(0, 0, z, 0, 7); q.fill(); }); } }
+    else if (m === 'pano') { for (let y = 0; y < 128; y += 4) for (let x = 0; x < 128; x += 4) { const o = (x + y) / 4 % 2; q.fillStyle = o ? dark(.12 + n() * .16) : lite(.04 + n() * .12); q.fillRect(x, y, o ? 4 : 3, o ? 3 : 4); } for (let i = 0; i < 9; i++) { const x = n() * 128, w = 5 + n() * 9, l = q.createLinearGradient(x - w, 0, x + w, 0); l.addColorStop(0, dark(0)); l.addColorStop(.5, dark(.24)); l.addColorStop(.62, lite(.12)); l.addColorStop(1, lite(0)); q.fillStyle = l; q.fillRect(x - w, 0, 2 * w, 128); } }
+    else if (m === 'couro') { for (let i = 0; i < 240; i++) { const x = n() * 128, y = n() * 128, z = 2.4 + n() * 4; tile(x, y, 8, () => { q.beginPath(); for (let k = 0; k < 6; k++) { const a = k * 1.047 + n() * .5, d = z * (.75 + n() * .4); k ? q.lineTo(Math.cos(a) * d, Math.sin(a) * d) : q.moveTo(d, 0); } q.closePath(); q.fillStyle = lite(.03 + n() * .08); q.fill(); q.strokeStyle = dark(.3); q.lineWidth = .9; q.stroke(); }); } for (let i = 0; i < 9; i++) { const x = n() * 128, y = n() * 128, a = n() * 3; tile(x, y, 26, () => { q.rotate(a); q.strokeStyle = lite(.28); q.lineWidth = 1; q.beginPath(); q.moveTo(-12, 0); q.quadraticCurveTo(0, 4, 13, 1); q.stroke(); q.strokeStyle = dark(.35); q.beginPath(); q.moveTo(-12, 1.6); q.quadraticCurveTo(0, 5.6, 13, 2.6); q.stroke(); }); } }
+    else if (m === 'pelo') { for (let i = 0; i < 820; i++) { const x = n() * 128, y = n() * 128, l = 7 + n() * 11, b = (n() - .5) * 7, k = n(); tile(x, y, 19, () => { q.strokeStyle = k < .5 ? dark(.14 + n() * .3) : lite(.12 + n() * .34); q.lineWidth = .7 + n() * 1.1; q.lineCap = 'round'; q.beginPath(); q.moveTo(0, 0); q.quadraticCurveTo(b * .2, l * .5, b, l); q.stroke(); }); } }
+    else if (m === 'pena') { for (let y = 0; y < 128; y += 10.667) for (let x = 0; x < 128; x += 16) { const X = x + (Math.round(y / 10.667) % 2 ? 8 : 0); tile(X, y, 18, () => { const l = q.createLinearGradient(0, 0, 0, 16); l.addColorStop(0, dark(.4)); l.addColorStop(1, 'rgba(140,170,255,.26)'); q.fillStyle = l; q.beginPath(); q.moveTo(-8, 0); q.quadraticCurveTo(-7, 13, 0, 17); q.quadraticCurveTo(7, 13, 8, 0); q.fill(); q.strokeStyle = dark(.5); q.lineWidth = 1; q.stroke(); q.beginPath(); q.moveTo(0, 1); q.lineTo(0, 15); q.stroke(); }); } }
+    else if (m === 'escama') { for (let y = 0; y < 128; y += 8) for (let x = 0; x < 128; x += 12.8) { const X = x + (y / 8 % 2 ? 6.4 : 0), k = n(); tile(X, y, 14, () => { const l = q.createLinearGradient(-5, 0, 5, 11); l.addColorStop(0, lite(.34 + k * .16)); l.addColorStop(.5, dark(.05)); l.addColorStop(1, dark(.44)); q.fillStyle = l; q.beginPath(); q.moveTo(-6.4, 0); q.quadraticCurveTo(-6, 8, 0, 11.5); q.quadraticCurveTo(6, 8, 6.4, 0); q.fill(); q.strokeStyle = dark(.62); q.lineWidth = 1.1; q.stroke(); }); } }
+    else if (m === 'osso') { for (let i = 0; i < 46; i++) { const x = n() * 128, y = n() * 128, l = 6 + n() * 22; tile(x, y, 30, () => { q.strokeStyle = dark(.12 + n() * .24); q.lineWidth = .6 + n() * .8; q.beginPath(); q.moveTo(0, 0); q.lineTo((n() - .5) * 6, l * .5); q.lineTo((n() - .5) * 8, l); q.stroke(); }); } for (let i = 0; i < 60; i++) { q.fillStyle = dark(.1 + n() * .22); q.beginPath(); q.arc(n() * 128, n() * 128, .6 + n() * 1.6, 0, 7); q.fill(); } }
+    else for (let i = 0; i < 380; i++) { q.fillStyle = n() < .5 ? dark(.06 + n() * .1) : lite(.05 + n() * .1); q.beginPath(); q.arc(n() * 128, n() * 128, .7 + n() * 1.8, 0, 7); q.fill(); }
+    return (weave[m] = c);
+  }
+  const FORCE = { metal: .75, pano: .5, couro: .6, pelo: .62, pena: .7, escama: .62, osso: .6, pele: .45 };
+
   function paint(path, color, o) {
-    g.fillStyle = color; g.fill(path);
+    /* tom um pouco mais claro e vivo, para compensar a sombra da textura */
+    g.fillStyle = color; g.fill(path); if (!o.flat) { g.save(); g.globalCompositeOperation = 'soft-light'; g.fillStyle = 'rgba(255,232,205,.5)'; g.fill(path); g.restore(); }
     if (!o.flat) {
       g.save(); g.clip(path);
       const l = g.createLinearGradient(8, 10, 56, 50);
       l.addColorStop(0, 'rgba(255,226,186,.44)'); l.addColorStop(.36, 'rgba(255,222,176,0)'); l.addColorStop(.62, 'rgba(6,3,10,.2)'); l.addColorStop(1, 'rgba(6,3,10,.46)');
       g.fillStyle = l; g.fillRect(-10, -10, 84, 110);
+      const m = o.mat || material(color);
+      if (m) { g.save(); g.globalAlpha = FORCE[m]; g.scale(.25, .25); g.fillStyle = g.createPattern(pattern(m), 'repeat'); g.fillRect(-100, -120, 460, 560); g.restore(); }
+      if (m === 'metal') { const b = g.createLinearGradient(10, 0, 58, 26); for (const [k, a] of [[0, 0], [.3, 0], [.38, .42], [.46, 0], [.66, 0], [.72, .2], [.78, 0], [1, 0]]) b.addColorStop(k, `rgba(255,248,232,${a})`); g.fillStyle = b; g.fillRect(-10, -10, 84, 110); }
+      /* volume: sombra por dentro da borda e um fio de luz em cima, à esquerda */
+      g.lineJoin = 'round'; g.strokeStyle = 'rgba(5,2,8,.13)'; g.lineWidth = 6; g.stroke(path); g.strokeStyle = 'rgba(5,2,8,.2)'; g.lineWidth = 2.8; g.stroke(path);
+      g.save(); g.translate(1.05, .95); g.strokeStyle = m === 'metal' ? 'rgba(255,246,226,.62)' : 'rgba(255,232,200,.34)'; g.lineWidth = .95; g.stroke(path); g.restore();
       g.restore();
     }
     if (o.line !== 0) { g.strokeStyle = o.ink || INK; g.lineWidth = o.line || 1.15; g.lineJoin = 'round'; g.stroke(path); }
@@ -245,27 +286,40 @@
 
   const LOW = { helm: 1, boots: 1, ring: 1, lobo: 1, corvo: 1, potion: 1, silver: 1, armor: 1, charm: 1 };
   /* chapisco leve que tira o aspecto liso das cores chapadas */
-  const grain = document.createElement('canvas'); grain.width = grain.height = 96;
-  { const q = grain.getContext('2d'); let r = 7; for (let i = 0; i < 2600; i++) { r = Math.imul(r ^ (r >>> 13), 1597334677) + 12345 | 0; const v = r >>> 0; q.fillStyle = v & 1 ? 'rgba(0,0,0,.16)' : 'rgba(255,235,205,.08)'; q.fillRect(v % 96, (v >>> 8) % 96, 1 + (v >>> 20) % 3, 1); } }
+  const grain = document.createElement('canvas'); grain.width = grain.height = 192;
+  { const q = grain.getContext('2d'), im = q.createImageData(192, 192); let r = 7; const n = () => (r = (r * 16807) % 2147483647) / 2147483647, soft = Array.from({ length: 49 * 49 }, n);
+    for (let y = 0; y < 192; y++) for (let x = 0; x < 192; x++) { const X = x >> 2, Y = y >> 2, u = (x & 3) / 4, v = (y & 3) / 4, a = soft[Y * 49 + X] * (1 - u) + soft[Y * 49 + X + 1] * u, b = soft[(Y + 1) * 49 + X] * (1 - u) + soft[(Y + 1) * 49 + X + 1] * u, k = (a * (1 - v) + b * v) * .7 + n() * .3 - .5, i = (y * 192 + x) * 4; im.data[i] = k > 0 ? 255 : 0; im.data[i + 1] = k > 0 ? 226 : 0; im.data[i + 2] = k > 0 ? 190 : 8; im.data[i + 3] = Math.min(90, Math.abs(k) * (k > 0 ? 110 : 230)); }
+    q.putImageData(im, 0, 0); }
+
+  /* fio de luz na borda: quente de um lado, frio do outro, separa a figura do fundo escuro */
+  function rim(c, h) {
+    const n = Math.max(.8, h / 130), side = (dx, dy, col, a) => {
+      const m = document.createElement('canvas'); m.width = m.height = h; const q = m.getContext('2d');
+      q.drawImage(c, 0, 0); q.globalCompositeOperation = 'destination-out'; q.drawImage(c, dx * n, dy * n); q.globalCompositeOperation = 'source-in'; q.fillStyle = col; q.fillRect(0, 0, h, h);
+      const g2 = c.getContext('2d'); g2.setTransform(1, 0, 0, 1, 0, 0); g2.globalCompositeOperation = 'source-atop'; g2.globalAlpha = a; g2.drawImage(m, 0, 0); g2.globalAlpha = 1;
+    };
+    side(1.2, 1, '#ffdca8', .6); side(-1.1, .3, '#7fb4ff', .38);
+  }
 
   const cache = new Map();
   /* id: criatura ou item. h: altura em pixels. weapon: arma na mão do herói. A largura é 1,0 da altura. */
   function sprite(id, h, weapon, white) {
     h = Math.max(8, Math.round(h));
-    const key = id + '|' + h + '|' + (weapon || '') + (white ? '|w' : '');
+    const key = id + '|' + h + '|' + (weapon || '') + (white ? '|' + white : '');
     let c = cache.get(key);
     if (c) return c;
     c = document.createElement('canvas'); c.width = c.height = h;
-    g = c.getContext('2d');
+    g = c.getContext('2d'); CUR = id;
     const k = h / 104; g.scale(k, k); g.translate(20, 14);
     if (WEAPON[id]) { ORB = '#6fd4ff'; g.translate(-22, 4); WEAPON[id](); }
     else {
-      ORB = id === 'n' ? '#5dff9a' : '#6fd4ff'; g.save(); if (LOW[id]) g.translate(0, 24); D[id](); if (weapon) WEAPON[weapon](); g.restore();
+      ORB = id === 'n' ? '#5dff9a' : '#6fd4ff'; g.save(); if (LOW[id]) g.translate(0, 24); D[id](); if (weapon) { CUR = weapon; WEAPON[weapon](); } g.restore();
       g.globalCompositeOperation = 'source-atop'; g.setTransform(1, 0, 0, 1, 0, 0);
       g.drawImage(grain, 0, 0, h, h);
       const l = g.createLinearGradient(0, h * .5, 0, h); l.addColorStop(0, 'rgba(4,2,6,0)'); l.addColorStop(1, 'rgba(4,2,6,.2)'); g.fillStyle = l; g.fillRect(0, 0, h, h);
     }
-    if (white) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, h, h); }
+    if (!white && !LOW[id] && !WEAPON[id] || id === 'lobo' && !white) rim(c, h);
+    if (white) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = white === true || white === 1 ? '#fff' : white; g.fillRect(0, 0, h, h); }
     if (cache.size > 500) cache.clear();
     cache.set(key, c);
     return c;

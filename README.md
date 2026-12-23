@@ -69,7 +69,8 @@ Se a branch `main` tiver proteção que impeça a Action de gravar, libere `gith
 ## Arquivos
 
 - `engine.js`: regras do jogo. Usado pelo navegador e pela Action. Ao mudar uma regra, aumente `VERSION`.
-- `game.js`, `scene.js`, `sprites.js`, `style.css`, `index.html`: tela, arte e controles.
+- `game.js`, `style.css`, `index.html`: tela e controles.
+- `scene.js`, `sprites.js`, `effects.js`: cenário, personagens e efeitos das habilidades.
 - `ranking.js`, `config.js`: leitura do ranking e link de registro.
 - `scripts/ranking.mjs`, `.github/workflows/ranking.yml`: conferência e gravação do top 5.
 - `ranking.json`: as 5 melhores runs.

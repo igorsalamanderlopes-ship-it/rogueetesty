@@ -6,85 +6,101 @@
 
   /* piso, topo e face da parede, luz ambiente, cor das tochas, partículas, força da aurora */
   const REALMS = [
-    { floor: '#6d675d', gap: '#26231f', top: '#2b2926', face: '#5a544c', amb: '#616d8e', fire: '#ff9a4a', air: 'snow' },
-    { floor: '#70705a', gap: '#2a2c22', top: '#2a2e24', face: '#5d5f4b', amb: '#748268', fire: '#ffd08a', air: 'spark', grass: '#56643a' },
-    { floor: '#57504d', gap: '#1b181a', top: '#1c191b', face: '#443d3d', amb: '#565279', fire: '#ff8a3c', air: '', crystal: '#9a62e8', cave: 1 },
-    { floor: '#5f5f45', gap: '#24261a', top: '#23281b', face: '#4f4c36', amb: '#68795e', fire: '#ffa858', air: 'spark', grass: '#4f6330' },
-    { floor: '#636c74', gap: '#23292f', top: '#262d34', face: '#4c565f', amb: '#64769a', fire: '#ff9a4a', air: 'snow', cave: 1 },
-    { floor: '#64808c', gap: '#1f323c', top: '#203440', face: '#456371', amb: '#5e85af', fire: '#6fd4ff', air: 'snow', crystal: '#6fd4ff', cave: 1 },
-    { floor: '#57403a', gap: '#1a0d0c', top: '#1d1010', face: '#48292a', amb: '#915552', fire: '#ff6a24', air: 'ember' },
-    { floor: '#514f5c', gap: '#191823', top: '#1a1923', face: '#3b394a', amb: '#616194', fire: '#4dff9a', air: 'spark', crystal: '#4dff9a', cave: 1 },
-    { floor: '#857452', gap: '#33280f', top: '#352914', face: '#6b5632', amb: '#8c82a9', fire: '#ffb04a', air: 'ember' }
+    { floor: '#6d675d', gap: '#26231f', top: '#2b2926', face: '#5a544c', amb: '#6e7ca1', fire: '#ff9a4a', air: 'snow', moss: '#4a5a34', snowcap: 1 },
+    { floor: '#70705a', gap: '#2a2c22', top: '#2a2e24', face: '#5d5f4b', amb: '#849476', fire: '#ffd08a', air: 'spark', grass: '#56643a', moss: '#5f7a3c' },
+    { floor: '#57504d', gap: '#1b181a', top: '#1c191b', face: '#443d3d', amb: '#625d89', fire: '#ff8a3c', air: '', crystal: '#9a62e8', cave: 1, seep: '#4a2a78', seepA: .7, seepGlow: .35 },
+    { floor: '#5f5f45', gap: '#24261a', top: '#23281b', face: '#4f4c36', amb: '#76896b', fire: '#ffa858', air: 'spark', grass: '#4f6330', moss: '#4f7030' },
+    { floor: '#636c74', gap: '#23292f', top: '#262d34', face: '#4c565f', amb: '#7186af', fire: '#ff9a4a', air: 'snow', cave: 1, snowcap: 1 },
+    { floor: '#64808c', gap: '#1f323c', top: '#203440', face: '#456371', amb: '#6b97c7', fire: '#6fd4ff', air: 'snow', crystal: '#6fd4ff', cave: 1, seep: '#a8e0f4', seepA: .75, seepGlow: .3, snowcap: 1 },
+    { floor: '#57403a', gap: '#1a0d0c', top: '#1d1010', face: '#48292a', amb: '#a5605d', fire: '#ff6a24', air: 'ember', seep: '#ff5a14', seepGlow: .85 },
+    { floor: '#514f5c', gap: '#191823', top: '#1a1923', face: '#3b394a', amb: '#6e6ea8', fire: '#4dff9a', air: 'spark', crystal: '#4dff9a', cave: 1, seep: '#2f9a68', seepA: .6, seepGlow: .3 },
+    { floor: '#857452', gap: '#33280f', top: '#352914', face: '#6b5632', amb: '#9f94c0', fire: '#ffb04a', air: 'ember', inlay: 1, seep: '#a8843c' }
   ];
 
-  function speckle(g, T, rnd, n, a) {
-    for (let i = 0; i < n; i++) {
-      g.fillStyle = rnd() < .5 ? 'rgba(255,245,225,' + a * rnd() + ')' : 'rgba(5,4,16,' + a * 1.3 * rnd() + ')';
-      const r = T * (.01 + .035 * rnd()); g.beginPath(); g.ellipse(rnd() * T, rnd() * T, r * 1.5, r, rnd() * 3, 0, 7); g.fill();
+  /* ---------- texturas com relevo ----------
+     Cada textura é calculada ponto a ponto: primeiro a altura da pedra, depois a cor e,
+     por fim, a luz que bate nas inclinações. Fica pronta uma vez por mundo. */
+  const P = 96, hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+  /* ruído suave que se repete a cada textura, para as emendas não aparecerem */
+  function noise(seed) {
+    const h = (x, y, n) => { let v = Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ Math.imul(n + seed, 1274126177); v = Math.imul(v ^ (v >>> 13), 1103515245); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
+    const one = (x, y, p, n) => { const X = Math.floor(x), Y = Math.floor(y), u = x - X, v = y - Y, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), m = q => ((q % p) + p) % p; return mix(mix(h(m(X), m(Y), n), h(m(X + 1), m(Y), n), a), mix(h(m(X), m(Y + 1), n), h(m(X + 1), m(Y + 1), n), a), b); };
+    return (u, v, p, oct) => { let s = 0, w = .5, t = 0; for (let i = 0; i < (oct || 4); i++) { s += one(u * p, v * p, p, i) * w; t += w; w *= .5; p *= 2; } return s / t; };
+  }
+  /* distância até a junta mais próxima, para lajes retangulares */
+  function joint(rects, u, v, wob) { for (const q of rects) if (u >= q[0] && u < q[0] + q[2] && v >= q[1] && v < q[1] + q[3]) { const dx = Math.min(u - q[0], q[0] + q[2] - u), dy = Math.min(v - q[1], q[1] + q[3] - v), c = .06 + wob * .03, k = dx < c && dy < c ? c - Math.sqrt((c - dx) * (c - dx) + (c - dy) * (c - dy)) : Math.min(dx, dy); return [k, q[4]]; } return [0, .5]; }
+  function paint(height, color, relief) {
+    const c = make(P, P), g = c.getContext('2d'), im = g.createImageData(P, P), H = new Float32Array(P * P), D = im.data;
+    for (let y = 0; y < P; y++) for (let x = 0; x < P; x++) H[y * P + x] = height(x / P, y / P);
+    for (let y = 0; y < P; y++) for (let x = 0; x < P; x++) {
+      const i = y * P + x, l = H[y * P + Math.max(0, x - 1)], q = H[y * P + Math.min(P - 1, x + 1)], u = H[Math.max(0, y - 1) * P + x], d = H[Math.min(P - 1, y + 1) * P + x];
+      const nx = (l - q) * relief, ny = (u - d) * relief, n = 1 / Math.sqrt(nx * nx + ny * ny + 1), lit = Math.max(0, (nx * .55 + ny * .5 + .67) * n), spec = Math.pow(Math.max(0, (nx * .4 + ny * .35 + .85) * n), 18) * .16, k = color(x / P, y / P, H[i]), e = k[3] || 0;
+      for (let j = 0; j < 3; j++) D[i * 4 + j] = Math.max(0, Math.min(255, k[j] * (e ? mix(.3 + lit * 1.05, 1.15, e) : .3 + lit * 1.05) + spec * 255 * (1 - e)));
+      D[i * 4 + 3] = 255;
     }
+    g.putImageData(im, 0, 0); return c;
   }
-  function slab(g, T, rnd, x, y, w, h, color) {
-    const m = T * .025, k = T * .07, q = new Path2D();
-    x += m; y += m; w -= 2 * m; h -= 2 * m;
-    q.moveTo(x + k, y); q.lineTo(x + w - k * (1 + rnd()), y); q.lineTo(x + w, y + k * (1 + rnd())); q.lineTo(x + w, y + h - k); q.lineTo(x + w - k, y + h); q.lineTo(x + k * (1 + rnd()), y + h); q.lineTo(x, y + h - k); q.lineTo(x, y + k); q.closePath();
-    g.fillStyle = color; g.fill(q);
-    g.fillStyle = rnd() < .5 ? 'rgba(255,245,225,' + .1 * rnd() + ')' : 'rgba(5,4,16,' + .16 * rnd() + ')'; g.fill(q);
-    g.save(); g.clip(q);
-    g.strokeStyle = 'rgba(255,248,230,.3)'; g.lineWidth = T * .05; g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y); g.lineTo(x + w, y); g.stroke();
-    g.strokeStyle = 'rgba(5,4,16,.35)'; g.beginPath(); g.moveTo(x + w, y); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.stroke();
-    g.restore();
+  const LAY = [[[0, 0, 1, 1]], [[0, 0, 1, 1]], [[0, 0, .5, 1], [.5, 0, .5, 1]], [[0, 0, 1, .5], [0, .5, .45, .5], [.45, .5, .55, .5]], [[0, 0, .6, 1], [.6, 0, .4, .5], [.6, .5, .4, .5]], [[0, 0, .5, .5], [.5, 0, .5, .5], [0, .5, 1, .5]], [[0, 0, .4, 1], [.4, 0, .6, .4], [.4, .4, .6, .6]], [[0, 0, .55, .45], [.55, 0, .45, .55], [0, .45, .55, .55], [.55, .55, .45, .45]]];
+
+  function floorTex(L, i, seed, common) {
+    const own = noise(seed + i * 131), rnd = random(seed + i * 17), base = hex(L.floor), gap = hex(L.gap), acc = hex(L.seep || L.gap), rects = LAY[i % LAY.length].map(q => [...q, rnd()]);
+    const cx = rnd(), cy = rnd(), ca = rnd() * 6, cracked = i % 3 === 1, inlay = L.inlay && i % 4 === 0;
+    const field = (u, v, p, o) => { const m = smooth(0, .22, Math.min(u, v, 1 - u, 1 - v)); return mix(common(u, v, p, o), own(u, v, p, o), m); };
+    const crackAt = (u, v) => { if (!cracked) return 1; const x = u - cx, y = v - cy, a = x * Math.cos(ca) + y * Math.sin(ca), b = -x * Math.sin(ca) + y * Math.cos(ca) + (own(u, v, 5, 3) - .5) * .34; return Math.abs(a) < .42 ? Math.abs(b) : 1; };
+    if (L.cave) return paint((u, v) => { const n = field(u, v, 4, 5), pit = smooth(.5, .72, field(u + .37, v + .11, 7, 2)); return n * 1.1 + pit * .32 - (1 - smooth(0, .03, crackAt(u, v))) * .35; },
+      (u, v, h) => { const n = field(u, v, 9, 3), s = smooth(.42, .3, h), k = .8 + h * .55 + (n - .5) * .35; return [0, 1, 2].map(j => mix(base[j] * k, acc[j], s * (L.seepA || .5))).concat(s * (L.seepGlow || 0)); }, 5.2);
+    const edge = (u, v) => joint(rects, u, v, own(u, v, 8, 2));
+    return paint((u, v) => { const [d] = edge(u, v), n = field(u, v, 6, 5); let h = smooth(0, .055, d - .012 + (n - .5) * .022) * .55 + n * .42 - (1 - smooth(0, .022, crackAt(u, v))) * .4; if (inlay) { const q = Math.abs(Math.hypot(u - .5, v - .5) - .27); h -= (1 - smooth(.012, .028, q)) * .18; } return h; },
+      (u, v, h) => {
+        const [d, tone] = edge(u, v), n = field(u, v, 10, 4), stain = smooth(.52, .75, field(u + .2, v + .6, 3, 3)), k = (.95 + tone * .3) * (.82 + n * .5) * (1 - stain * .24), s = 1 - smooth(.005, .04, d), warm = (tone - .5) * 16;
+        if (inlay && Math.abs(Math.hypot(u - .5, v - .5) - .27) < .018) return [226, 178, 84, .25];
+        const m = L.moss ? smooth(.52, .7, field(u + .5, v + .3, 4, 4)) * smooth(.16, .02, d) : 0, M = hex(L.moss || '#000000');
+        return [0, 1, 2].map(j => mix(mix((base[j] + (j ? j === 2 ? -warm : 0 : warm)) * k, L.seepGlow ? acc[j] : gap[j], s), M[j] * (.5 + n), m)).concat(s * (L.seepGlow || 0));
+      }, 4.6);
   }
-  function crack(g, T, rnd) {
-    let x = T * (.2 + .5 * rnd()), y = T * (.15 + .3 * rnd());
-    g.strokeStyle = 'rgba(8,6,18,.45)'; g.lineWidth = T * .022; g.beginPath(); g.moveTo(x, y);
-    for (let i = 0; i < 4; i++) { x += T * (rnd() - .4) * .25; y += T * .13; g.lineTo(x, y); } g.stroke();
+  function wallTex(L, i, seed) {
+    const own = noise(seed + i * 71), rnd = random(seed + i * 29), base = hex(L.face), gap = hex(L.gap), acc = hex(L.seep || L.gap), rows = L.cave ? 3 : 4, rects = [];
+    for (let q = 0; q < rows; q++) { let x = q % 2 ? -.25 : 0; while (x < 1) { const w = L.cave ? .34 + rnd() * .3 : .5; rects.push([x, q / rows, w, 1 / rows, rnd()]); x += w; } }
+    const M = hex(L.moss || '#000000');
+    return paint((u, v) => { const n = own(u, v, 5, 5), w = L.cave ? (own(u + .3, v, 4, 2) - .5) * .1 : 0, [d, tone] = joint(rects, Math.min(.999, Math.max(0, u + w)), Math.min(.999, Math.max(0, v + w)), own(u, v, 7, 2)); return smooth(0, .07, d - .01 + (n - .5) * .03) * (.7 + tone * .3) + n * (L.cave ? .75 : .45); },
+      (u, v, h) => {
+        const n = own(u, v, 9, 4), [d, tone] = joint(rects, u, v, 0), s = 1 - smooth(.004, .03, d), k = (.9 + tone * .42) * (.76 + n * .6), drip = smooth(.5, .68, own(u, v * .25, 9, 3)) * (1 - v) * .5, m = L.moss ? smooth(.5, .68, own(u + .4, v * .6, 5, 4) + (1 - v) * .16) : 0, sn = L.snowcap ? smooth(.16, .02, v - own(u, 0, 6, 3) * .16) : 0;
+        return [0, 1, 2].map(j => { let c = mix(base[j] * k * (1 - drip), gap[j], s * .8); c = mix(c, M[j] * (.45 + n), m * .85); if (L.seepGlow) c = mix(c, acc[j], s * .5 * smooth(.3, 1, v)); return mix(c, [150, 168, 184][j], sn * .8); }).concat(L.seepGlow ? s * .4 * smooth(.3, 1, v) : 0);
+      }, 5.4);
+  }
+  function capTex(L, i, seed) {
+    const own = noise(seed + i * 53), base = hex(L.top), M = hex(L.moss || '#000000');
+    return paint((u, v) => own(u, v, 4, 5) + smooth(0, .07, Math.min(u, v, 1 - u, 1 - v)) * .3, (u, v) => { const n = own(u, v, 8, 4), k = .75 + n * .8, m = L.moss ? smooth(.45, .62, own(u + .2, v + .7, 3, 4)) : 0, s = L.snowcap ? smooth(.5, .7, own(u + .6, v + .2, 3, 4)) * .62 : 0; return [0, 1, 2].map(j => mix(mix(base[j] * 1.5 * k, M[j] * (.5 + n * .8), m * .8), [142, 160, 178][j], s)); }, 4.4);
   }
 
   /* peças isométricas prontas: losangos do piso e blocos de parede (altos e rebaixados) */
-  let atlas = null, key = '';
+  let atlas = null, key = '', flats = null, flatKey = 0;
   function tiles(floor, a) {
     if (key === floor + ':' + a) return atlas;
     key = floor + ':' + a;
-    const L = REALMS[floor - 1], rnd = random(floor * 977 + 5), T = Math.max(32, Math.round(a * 1.25)), H = Math.round(a * 1.35), LOW = Math.round(a * .3);
-    const square = fn => { const c = make(T, T); fn(c.getContext('2d')); return c; };
-    const ground = i => square(g => {
-      if (L.cave) {
-        g.fillStyle = L.floor; g.fillRect(0, 0, T, T); speckle(g, T, rnd, 60, .2);
-        for (let k = 0; k < 2 + i % 3; k++) { const x = rnd() * T, y = rnd() * T, z = T * (.03 + .06 * rnd()); g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(x + z * .3, y + z * .5, z * 1.3, z, 0, 0, 7); g.fill(); g.fillStyle = L.face; g.beginPath(); g.ellipse(x, y, z * 1.2, z * .9, 0, 0, 7); g.fill(); }
-      } else {
-        g.fillStyle = L.gap; g.fillRect(0, 0, T, T);
-        const h = T / 2, n = i % 5;
-        if (n === 0) slab(g, T, rnd, 0, 0, T, T, L.floor);
-        else if (n === 1) { slab(g, T, rnd, 0, 0, T, h, L.floor); slab(g, T, rnd, 0, h, T * .45, h, L.floor); slab(g, T, rnd, T * .45, h, T * .55, h, L.floor); }
-        else if (n === 2) { slab(g, T, rnd, 0, 0, T * .6, T, L.floor); slab(g, T, rnd, T * .6, 0, T * .4, h, L.floor); slab(g, T, rnd, T * .6, h, T * .4, h, L.floor); }
-        else if (n === 3) { slab(g, T, rnd, 0, 0, h, h, L.floor); slab(g, T, rnd, h, 0, h, h, L.floor); slab(g, T, rnd, 0, h, T, h, L.floor); }
-        else { slab(g, T, rnd, 0, 0, T * .4, T, L.floor); slab(g, T, rnd, T * .4, 0, T * .6, T, L.floor); }
-        speckle(g, T, rnd, 30, .18);
-      }
-      if (i % 3 === 1) crack(g, T, rnd);
-      g.fillStyle = 'rgba(0,0,0,' + .22 * rnd() + ')'; g.beginPath(); g.ellipse(rnd() * T, rnd() * T, T * .5, T * .3, rnd() * 3, 0, 7); g.fill();
-      if (L.grass && i % 2 === 0) for (let k = 0; k < 14; k++) { g.fillStyle = L.grass + '88'; g.beginPath(); g.ellipse(rnd() * T, rnd() * T, T * .07, T * .04, rnd() * 3, 0, 7); g.fill(); }
-    });
-    const bricks = () => square(g => {
-      g.fillStyle = L.gap; g.fillRect(0, 0, T, T);
-      const rows = 4, h = T / rows;
-      for (let q = 0; q < rows; q++) { const off = L.cave ? rnd() * .5 : (q % 2 ? .25 : 0); for (let x = -off; x < 1; x += .5) slab(g, T, rnd, x * T, q * h, T * .5, h, L.face); }
-      speckle(g, T, rnd, 26, .2);
-      const s = g.createLinearGradient(0, 0, 0, T); s.addColorStop(0, 'rgba(255,225,185,.1)'); s.addColorStop(.3, 'rgba(0,0,0,0)'); s.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = s; g.fillRect(0, 0, T, T);
-    });
-    const cap = () => square(g => { g.fillStyle = L.top; g.fillRect(0, 0, T, T); speckle(g, T, rnd, 34, .16); g.strokeStyle = 'rgba(255,225,185,.16)'; g.lineWidth = T * .05; g.strokeRect(0, 0, T, T); });
-    const put = (g, img, m) => { g.setTransform(m[0] / T, m[1] / T, m[2] / T, m[3] / T, m[4], m[5]); g.drawImage(img, 0, 0); };
-    const flat = i => { const c = make(2 * a + 2, a + 2), g = c.getContext('2d'); put(g, ground(i), [a + 1, a / 2 + .5, -a - 1, a / 2 + .5, a + 1, 0]); return c; };
-    const block = h => {
-      const c = make(2 * a + 2, a + h + 2), g = c.getContext('2d');
-      put(g, bricks(), [a + 1, a / 2, 0, h, 0, a / 2]);
-      put(g, bricks(), [a + 1, -a / 2, 0, h, a, a]); g.fillStyle = 'rgba(0,0,0,.42)'; g.fillRect(0, 0, T, T);
-      put(g, cap(), [a + 1, a / 2 + .5, -a - 1, a / 2 + .5, a + 1, 0]);
+    const L = REALMS[floor - 1], H = Math.round(a * 1.35), LOW = Math.round(a * .3), many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
+    if (flatKey !== floor) { flatKey = floor; const seed = floor * 977 + 5, common = noise(seed); flats = { floor: many(12, i => floorTex(L, i, seed, common)), wall: many(6, i => wallTex(L, i, seed + 3000)), cap: many(4, i => capTex(L, i, seed + 6000)) }; }
+    const put = (g, img, m) => { g.setTransform(m[0] / P, m[1] / P, m[2] / P, m[3] / P, m[4], m[5]); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0); };
+    const flat = i => { const c = make(2 * a + 2, a + 2), g = c.getContext('2d'); put(g, flats.floor[i], [a + 1, a / 2 + .5, -a - 1, a / 2 + .5, a + 1, 0]); return c; };
+    const block = (h, i) => {
+      const c = make(2 * a + 2, a + h + 2), g = c.getContext('2d'), shade = (x, dark) => { const l = g.createLinearGradient(0, 0, 0, P); l.addColorStop(0, `rgba(0,0,0,${dark})`); l.addColorStop(.35, `rgba(0,0,0,${dark + .06})`); l.addColorStop(1, `rgba(0,0,0,${dark + .5})`); g.fillStyle = l; g.fillRect(0, 0, P, P); };
+      put(g, flats.wall[i % 6], [a + 1, a / 2, 0, h > a ? h : h * 3, 0, a / 2]); shade(0, .02);
+      put(g, flats.wall[(i + 3) % 6], [a + 1, -a / 2, 0, h > a ? h : h * 3, a, a]); shade(0, .34);
+      if (h <= a) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; g.fillStyle = '#000'; g.beginPath(); g.moveTo(0, a / 2); g.lineTo(a, 0); g.lineTo(2 * a + 2, a / 2); g.lineTo(2 * a + 2, a / 2 + h); g.lineTo(a + 1, a + h + 1); g.lineTo(0, a / 2 + h); g.fill(); g.globalCompositeOperation = 'source-over'; }
+      put(g, flats.cap[i % 4], [a + 1, a / 2 + .5, -a - 1, a / 2 + .5, a + 1, 0]);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.strokeStyle = 'rgba(255,226,184,.34)'; g.lineWidth = Math.max(1, a / 34); g.beginPath(); g.moveTo(0, a / 2); g.lineTo(a, a); g.lineTo(2 * a, a / 2); g.stroke(); g.strokeStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.moveTo(a, a); g.lineTo(a, a + h); g.stroke();
+      if (L.snowcap && h > a) { g.fillStyle = 'rgba(170,206,228,.6)'; const rnd = random(i * 31 + floor); for (let k = 0; k < 9; k++) { const u = rnd(), left = k % 2, x = left ? u * a : a + u * a, y = left ? a / 2 + u * a / 2 : a - u * a / 2, z = a * (.1 + rnd() * .3); g.beginPath(); g.moveTo(x - a * .035, y); g.lineTo(x + a * .035, y); g.lineTo(x, y + z); g.fill(); } }
       const d = make(c.width, c.height), q = d.getContext('2d'); q.drawImage(c, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#050406'; q.fillRect(0, 0, d.width, d.height);
       c.dark = d; return c;
     };
-    const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
-    return (atlas = { H, LOW, floor: many(10, flat), tall: many(6, () => block(H)), low: many(4, () => block(LOW)) });
+    return (atlas = { H, LOW, floor: many(12, flat), tall: many(6, i => block(H, i)), low: many(4, i => block(LOW, i)), tone: toneMap(floor) });
+  }
+  /* manchas largas de claro e escuro que atravessam várias casas e quebram a repetição */
+  function toneMap(floor) {
+    const w = 124, h = 84, c = make(w, h), g = c.getContext('2d'), im = g.createImageData(w, h), n = noise(floor * 311);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = n(x / w, y / w, 5, 4), i = (y * w + x) * 4, d = v < .5; im.data[i] = d ? 4 : 255; im.data[i + 1] = d ? 3 : 220; im.data[i + 2] = d ? 8 : 170; im.data[i + 3] = Math.min(1, Math.abs(v - .5) * 3.4) * (d ? 150 : 34); }
+    g.putImageData(im, 0, 0); return c;
   }
 
   /* céu em chamas: colunas de luz numa tela pequena, ampliada com suavização */
@@ -162,5 +178,5 @@
     g.fillStyle = 'rgba(255,170,90,.16)'; for (let i = 0; i < 7; i++) g.fillRect(x - 100 * k + Math.sin(t / 500 + i) * 9 * k, y + (30 + i * 11) * k, (130 - i * 14) * k, 3 * k);
     ship(g, x, y, k, t);
   }
-  root.Scene = { REALMS, tiles, aurora, landscape, make };
+  root.Scene = { REALMS, tiles, noise, aurora, landscape, make };
 })(globalThis);
